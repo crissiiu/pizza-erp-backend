@@ -1,0 +1,15 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using PizzaERP.Modules.Catalog.Application;
+
+namespace PizzaERP.Modules.Catalog.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddCatalogModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        _ = configuration;
+        services.AddScoped<ICatalogQueryService, CatalogQueryService>();
+        return services;
+    }
+}

@@ -1,0 +1,36 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/PizzaERP.Infrastructure.Shared/PizzaERP.Infrastructure.Shared.csproj" />
+    <Project Path="src/BuildingBlocks/PizzaERP.SharedKernel/PizzaERP.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/deploy/" />
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/PizzaERP.Modules.Catalog.Application/PizzaERP.Modules.Catalog.Application.csproj" />
+    <Project Path="src/Modules/Catalog/PizzaERP.Modules.Catalog.Domain/PizzaERP.Modules.Catalog.Domain.csproj" />
+    <Project Path="src/Modules/Catalog/PizzaERP.Modules.Catalog.Infrastructure/PizzaERP.Modules.Catalog.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/PizzaERP.Modules.Identity.Application/PizzaERP.Modules.Identity.Application.csproj" />
+    <Project Path="src/Modules/Identity/PizzaERP.Modules.Identity.Domain/PizzaERP.Modules.Identity.Domain.csproj" />
+    <Project Path="src/Modules/Identity/PizzaERP.Modules.Identity.Infrastructure/PizzaERP.Modules.Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Inventory/">
+    <Project Path="src/Modules/Inventory/PizzaERP.Modules.Inventory.Application/PizzaERP.Modules.Inventory.Application.csproj" />
+    <Project Path="src/Modules/Inventory/PizzaERP.Modules.Inventory.Domain/PizzaERP.Modules.Inventory.Domain.csproj" />
+    <Project Path="src/Modules/Inventory/PizzaERP.Modules.Inventory.Infrastructure/PizzaERP.Modules.Inventory.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Sales/">
+    <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Application/PizzaERP.Modules.Sales.Application.csproj" />
+    <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Domain/PizzaERP.Modules.Sales.Domain.csproj" />
+    <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Infrastructure/PizzaERP.Modules.Sales.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Presentation/">
+    <Project Path="src/Modules/Presentation/PizzaERP.Web.ApiService/PizzaERP.Web.ApiService.csproj" />
+  </Folder>
+  <Folder Name="/src/tests/">
+    <Project Path="src/tests/PizzaERP.Application.Tests/PizzaERP.Application.Tests.csproj" />
+    <Project Path="src/tests/PizzaERP.Domain.Tests/PizzaERP.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
