@@ -1,4 +1,4 @@
-﻿USE master;
+USE master;
 GO
 
 IF EXISTS (SELECT name FROM sys.databases WHERE name = N'PizzaERP_DB')
@@ -336,6 +336,15 @@ CREATE INDEX IX_Orders_Store_Status_Date ON Sales.Orders(StoreId, OrderStatus, C
 CREATE INDEX IX_OrderDetails_Kitchen ON Sales.OrderDetails(KitchenStatus, OvenStartTime) INCLUDE (OrderId, VariantId, Quantity, ItemNote);
 CREATE INDEX IX_Deliveries_Driver_Status ON Sales.Deliveries(DriverEmployeeId, Status) INCLUDE (OrderId, PickedUpAt);
 CREATE INDEX IX_InventoryTransactions_Store_Ing_Date ON Inventory.InventoryTransactions(StoreId, IngredientId, CreatedAt DESC);
+CREATE INDEX IX_Products_Active_Name_Id
+    ON Catalog.Products(IsActive, ProductName, ProductId)
+    INCLUDE (Category, ProductCode, Description, MainImageUrl, IsKitchenItem);
+CREATE INDEX IX_Products_Active_Category_Name_Id
+    ON Catalog.Products(IsActive, Category, ProductName, ProductId)
+    INCLUDE (ProductCode, Description, MainImageUrl, IsKitchenItem);
+CREATE INDEX IX_ProductVariants_Product_Active
+    ON Catalog.ProductVariants(ProductId, IsActive)
+    INCLUDE (UnitPrice);
 GO
 
 /* =========================================================================

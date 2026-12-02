@@ -1,5 +1,4 @@
 using PizzaERP.Infrastructure.Shared;
-using PizzaERP.Modules.Catalog.Application;
 using PizzaERP.Modules.Catalog.Infrastructure;
 using PizzaERP.Modules.Identity.Infrastructure;
 using PizzaERP.Modules.Inventory.Infrastructure;
@@ -29,9 +28,6 @@ app.UseExceptionHandler();
 app.UseCors("ConfiguredOrigins");
 app.MapGet("/", () => Results.Ok(new { service = "PizzaERP API", status = "ready" }));
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" }));
-app.MapGet("/api/catalog/products", async (ICatalogQueryService catalog, bool? activeOnly, CancellationToken cancellationToken) =>
-    Results.Ok(await catalog.GetProductsAsync(activeOnly ?? true, cancellationToken)));
+app.MapCatalogProductEndpoints();
 
 app.Run();
-
-
