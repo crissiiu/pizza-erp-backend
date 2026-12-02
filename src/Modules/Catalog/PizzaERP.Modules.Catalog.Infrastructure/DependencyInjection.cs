@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PizzaERP.Modules.Catalog.Application;
+using PizzaERP.Modules.Catalog.Application.Products;
 
 namespace PizzaERP.Modules.Catalog.Infrastructure;
 
@@ -10,6 +11,7 @@ public static class DependencyInjection
     {
         _ = configuration;
         services.AddScoped<ICatalogQueryService, CatalogQueryService>();
+        services.AddScoped<IProductReadRepository, ProductReadRepository>();
         return services;
     }
 }
