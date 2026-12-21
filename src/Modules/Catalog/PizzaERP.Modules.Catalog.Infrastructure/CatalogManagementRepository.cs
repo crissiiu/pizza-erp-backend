@@ -37,7 +37,10 @@ public sealed class CatalogManagementRepository(ISqlConnectionFactory connection
     }
 
     public async Task<int> SaveAsync(string resource, int? id, object input, byte[]? version, CancellationToken cancellationToken)
-        => Convert.ToInt32(await ExecuteAsync(resource, id, JsonSerializer.Serialize(input), version, false, cancellationToken));
+    {
+        if (input is CategoryInput category) input = category.Normalize();
+        return Convert.ToInt32(await ExecuteAsync(resource, id, JsonSerializer.Serialize(input), version, false, cancellationToken));
+    }
 
     public async Task DeleteAsync(string resource, int id, byte[] version, CancellationToken cancellationToken)
         => _ = await ExecuteAsync(resource, id, null, version, true, cancellationToken);
