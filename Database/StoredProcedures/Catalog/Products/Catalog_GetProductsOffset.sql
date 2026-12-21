@@ -10,15 +10,23 @@ GO
 -- Create date: 01/12/2026
 -- Description:	
 -- =============================================
-ALTER PROCEDURE [Catalog].[GetProductsOffset]
+CREATE OR ALTER PROCEDURE [Catalog].[GetProductsOffset]
 (
 	@Category VARCHAR(20) = null,
 	@Page INT = 1,
-	@PageSize INT = 10
+	@PageSize INT = 10,
+    @CategoryId INT = NULL,
+    @IncludeDescendants BIT = 0
 )
 AS
 BEGIN
 	SET NOCOUNT ON;
+    DECLARE @Categories TABLE(CategoryId int PRIMARY KEY);
+    ;WITH branch AS (
+      SELECT CategoryId FROM Catalog.Categories WHERE CategoryId=@CategoryId AND IsDeleted=0
+      UNION ALL SELECT category.CategoryId FROM Catalog.Categories category JOIN branch ON category.ParentCategoryId=branch.CategoryId
+      WHERE @IncludeDescendants=1 AND category.IsDeleted=0
+    ) INSERT @Categories SELECT CategoryId FROM branch OPTION(MAXRECURSION 20);
 
 	IF(@Page < 1)
 	BEGIN
@@ -37,7 +45,7 @@ BEGIN
     SELECT
         COUNT_BIG(1) AS TotalCount
     FROM Catalog.Products AS p
-    WHERE p.IsActive = 1
+    WHERE p.IsActive = 1 AND p.IsDeleted = 0 AND (@CategoryId IS NULL OR p.CategoryId IN(SELECT CategoryId FROM @Categories))
       AND (@Category IS NULL OR p.Category = @Category);
 
     -- 4. Tra ve danh sach san pham cua trang hien tai
@@ -54,10 +62,10 @@ BEGIN
             SELECT MIN(pv.UnitPrice)
             FROM Catalog.ProductVariants AS pv
             WHERE pv.ProductId = p.ProductId
-              AND pv.IsActive = 1
+              AND pv.IsActive = 1 AND pv.IsDeleted = 0
         ) AS StartingPrice
     FROM Catalog.Products AS p
-    WHERE p.IsActive = 1
+    WHERE p.IsActive = 1 AND p.IsDeleted = 0 AND (@CategoryId IS NULL OR p.CategoryId IN(SELECT CategoryId FROM @Categories))
       AND (@Category IS NULL OR p.Category = @Category)
     ORDER BY
         p.ProductName,

@@ -12,6 +12,7 @@ public static class DependencyInjection
         _ = configuration;
         services.AddScoped<ICatalogQueryService, CatalogQueryService>();
         services.AddScoped<IProductReadRepository, ProductReadRepository>();
+        services.AddScoped<ICatalogManagementRepository, CatalogManagementRepository>();
         return services;
     }
 }

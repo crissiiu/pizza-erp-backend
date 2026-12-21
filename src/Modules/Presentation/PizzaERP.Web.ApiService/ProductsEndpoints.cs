@@ -16,24 +16,28 @@ public static class ProductsEndpoints
         string? category,
         int? page,
         int? pageSize,
+        int? categoryId,
+        bool? includeDescendants,
         CancellationToken cancellationToken)
     {
         if (!TryNormalizeCategory(category, out var normalizedCategory))
-            return BadRequest("InvalidCategory", "Category chỉ nhận PIZZA, SIDE, DRINK hoặc ALL.");
+            return ApiNotifications.Error(NotificationCode.InvalidCategory);
 
+        if (categoryId <= 0 || (categoryId.HasValue && normalizedCategory is not null) || (includeDescendants == true && !categoryId.HasValue))
+            return ApiNotifications.Error(NotificationCode.InvalidCategoryFilter);
         var currentPage = page ?? 1;
         var currentPageSize = pageSize ?? 10;
         if (currentPage < 1)
-            return BadRequest("InvalidPage", "Page phải lớn hơn hoặc bằng 1.");
+            return ApiNotifications.Error(NotificationCode.InvalidPage);
         if (currentPageSize is < 1 or > 20)
-            return BadRequest("InvalidPageSize", "PageSize phải nằm trong khoảng từ 1 đến 20.");
+            return ApiNotifications.Error(NotificationCode.InvalidPageSize);
         if (currentPage > int.MaxValue / currentPageSize)
-            return BadRequest("InvalidPage", "Page vượt quá giới hạn hỗ trợ.");
+            return ApiNotifications.Error(NotificationCode.InvalidPage);
 
         var result = await repository.GetOffsetPageAsync(
-            new ProductOffsetQuery(normalizedCategory, currentPage, currentPageSize),
+            new ProductOffsetQuery(normalizedCategory, currentPage, currentPageSize, categoryId, includeDescendants ?? false),
             cancellationToken);
-        return Results.Ok(result);
+        return ApiNotifications.Success(result);
     }
 
     private static async Task<IResult> GetCursorPageAsync(
@@ -41,21 +45,25 @@ public static class ProductsEndpoints
         string? category,
         string? cursor,
         int? limit,
+        int? categoryId,
+        bool? includeDescendants,
         CancellationToken cancellationToken)
     {
         if (!TryNormalizeCategory(category, out var normalizedCategory))
-            return BadRequest("InvalidCategory", "Category chỉ nhận PIZZA, SIDE, DRINK hoặc ALL.");
+            return ApiNotifications.Error(NotificationCode.InvalidCategory);
 
+        if (categoryId <= 0 || (categoryId.HasValue && normalizedCategory is not null) || (includeDescendants == true && !categoryId.HasValue))
+            return ApiNotifications.Error(NotificationCode.InvalidCategoryFilter);
         var currentLimit = limit ?? 10;
         if (currentLimit is < 1 or > 100)
-            return BadRequest("InvalidLimit", "Limit phải nằm trong khoảng từ 1 đến 100.");
+            return ApiNotifications.Error(NotificationCode.InvalidLimit);
         if (cursor is { Length: > 512 })
-            return BadRequest("InvalidCursor", "Cursor không hợp lệ.");
+            return ApiNotifications.Error(NotificationCode.InvalidCursor);
 
         var result = await repository.GetCursorPageAsync(
-            new ProductCursorQuery(normalizedCategory, cursor, currentLimit),
+            new ProductCursorQuery(normalizedCategory, cursor, currentLimit, categoryId, includeDescendants ?? false),
             cancellationToken);
-        return Results.Ok(result);
+        return ApiNotifications.Success(result);
     }
 
     private static bool TryNormalizeCategory(string? category, out string? normalized)
@@ -73,6 +81,4 @@ public static class ProductsEndpoints
         return true;
     }
 
-    private static IResult BadRequest(string title, string detail) =>
-        Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, detail: detail);
 }

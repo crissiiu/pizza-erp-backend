@@ -14,8 +14,8 @@ public sealed class CatalogQueryService(ISqlConnectionFactory connectionFactory)
                    p.IsKitchenItem, p.IsActive,
                    v.VariantId, v.SkuCode, v.SizeName, v.CrustName, v.RimName, v.UnitPrice, v.IsActive AS VariantIsActive
             FROM Catalog.Products p
-            LEFT JOIN Catalog.ProductVariants v ON v.ProductId = p.ProductId
-            WHERE (@ActiveOnly = 0 OR p.IsActive = 1)
+            LEFT JOIN Catalog.ProductVariants v ON v.ProductId = p.ProductId AND v.IsDeleted = 0 AND (@ActiveOnly = 0 OR v.IsActive = 1)
+            WHERE p.IsDeleted = 0 AND (@ActiveOnly = 0 OR p.IsActive = 1)
             ORDER BY p.ProductName, v.VariantId;
             """;
         await using var connection = connectionFactory.CreateConnection();
