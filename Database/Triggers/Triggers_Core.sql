@@ -31,7 +31,7 @@ BEGIN
             pr.IngredientId,
             CAST(pr.QuantityRequired * osi.ItemQty AS DECIMAL(18,3)) AS NetQtyUsed
         FROM OrderStoreInfo osi
-        INNER JOIN Catalog.ProductRecipes pr ON osi.VariantId = pr.VariantId
+        INNER JOIN Catalog.ProductRecipes pr ON osi.VariantId = pr.VariantId AND pr.IsDeleted = 0
     ),
     -- 2. Điều chỉnh từ Topping: ADD (+QuantityGram * ItemQty), REMOVE (-QuantityGram * ItemQty)
     ToppingAdj AS (
@@ -84,7 +84,7 @@ BEGIN
                CAST(pr.QuantityRequired * i.Quantity AS DECIMAL(18,3)) AS NetQtyUsed
         FROM inserted i
         INNER JOIN Sales.Orders o ON i.OrderId = o.OrderId
-        INNER JOIN Catalog.ProductRecipes pr ON i.VariantId = pr.VariantId
+        INNER JOIN Catalog.ProductRecipes pr ON i.VariantId = pr.VariantId AND pr.IsDeleted = 0
     ),
     ToppingAdj AS (
         SELECT o.StoreId, o.OrderCode, o.CreatedByEmployeeId, t.IngredientId,

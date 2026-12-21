@@ -18,6 +18,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="..\..\Modules\Presentation\PizzaERP.Web.ApiService\ApiNotifications.cs" Link="ApiNotifications.cs" />
   </ItemGroup>
 
 </Project>

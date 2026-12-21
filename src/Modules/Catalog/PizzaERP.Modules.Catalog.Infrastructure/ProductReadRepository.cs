@@ -11,7 +11,7 @@ public sealed class InvalidProductCursorException() : Exception("Cursor sản ph
 
 public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactory) : IProductReadRepository
 {
-    private sealed record ProductCursor(string ProductName, int ProductId);
+    private sealed record ProductCursor(string ProductName, int ProductId, string? Category = null, int? CategoryId = null, bool IncludeDescendants = false);
 
     public async Task<OffsetPage<ProductListItem>> GetOffsetPageAsync(
         ProductOffsetQuery query,
@@ -26,6 +26,8 @@ public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactor
         AddParameter(command, "@Category", query.Category);
         AddParameter(command, "@Page", query.Page);
         AddParameter(command, "@PageSize", query.PageSize);
+        AddParameter(command, "@CategoryId", query.CategoryId);
+        AddParameter(command, "@IncludeDescendants", query.IncludeDescendants);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -52,6 +54,8 @@ public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactor
         CancellationToken cancellationToken)
     {
         var cursor = DecodeCursor(query.Cursor);
+        if (cursor is not null && (cursor.Category != query.Category || cursor.CategoryId != query.CategoryId || cursor.IncludeDescendants != query.IncludeDescendants))
+            throw new InvalidProductCursorException();
 
         await using var connection = connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -63,6 +67,8 @@ public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactor
         AddParameter(command, "@CursorProductName", cursor?.ProductName);
         AddParameter(command, "@CursorProductId", cursor?.ProductId);
         AddParameter(command, "@Limit", query.Limit);
+        AddParameter(command, "@CategoryId", query.CategoryId);
+        AddParameter(command, "@IncludeDescendants", query.IncludeDescendants);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var products = new List<ProductListItem>();
@@ -72,7 +78,7 @@ public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactor
             products.Add(ReadProduct(reader));
             cursorRows.Add(new ProductCursor(
                 reader.GetString(reader.GetOrdinal("ProductName")),
-                reader.GetInt32(reader.GetOrdinal("ProductId"))));
+                reader.GetInt32(reader.GetOrdinal("ProductId")), query.Category, query.CategoryId, query.IncludeDescendants));
         }
 
         var hasMore = products.Count > query.Limit;

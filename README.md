@@ -25,3 +25,7 @@ The backend creates a SQL connection only when a module requests it. It does not
 Configure CORS origins independently through `Cors__AllowedOrigins__0`, for example `http://localhost:5173` for local frontend development. Production origins belong in the backend deployment configuration.
 
 The existing database materials are included in this repo under `Database/` and `docs/db/`. The schema is the contract for backend persistence. This project does not run schema scripts, migrations or seed data.
+
+## API documentation
+
+- [Product API usage guide (Vietnamese)](PRODUCT_API.md)

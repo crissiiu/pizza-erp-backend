@@ -11,10 +11,18 @@ CREATE OR ALTER PROCEDURE Catalog.GetProductsCursor
 	@Category VARCHAR(20) = NULL,
     @CursorProductName NVARCHAR(255) = NULL,
     @CursorProductId INT = NULL,
-    @Limit INT = 10
+    @Limit INT = 10,
+    @CategoryId INT = NULL,
+    @IncludeDescendants BIT = 0
 AS
 BEGIN
 	SET NOCOUNT ON;
+    DECLARE @Categories TABLE(CategoryId int PRIMARY KEY);
+    ;WITH branch AS (
+      SELECT CategoryId FROM Catalog.Categories WHERE CategoryId=@CategoryId AND IsDeleted=0
+      UNION ALL SELECT category.CategoryId FROM Catalog.Categories category JOIN branch ON category.ParentCategoryId=branch.CategoryId
+      WHERE @IncludeDescendants=1 AND category.IsDeleted=0
+    ) INSERT @Categories SELECT CategoryId FROM branch OPTION(MAXRECURSION 20);
 	-- 1. Validate tham so
     IF @Limit < 1 OR @Limit > 100
     BEGIN
@@ -53,10 +61,10 @@ BEGIN
             SELECT MIN(pv.UnitPrice)
             FROM Catalog.ProductVariants AS pv
             WHERE pv.ProductId = p.ProductId
-              AND pv.IsActive = 1
+              AND pv.IsActive = 1 AND pv.IsDeleted = 0
         ) AS StartingPrice
     FROM Catalog.Products AS p
-    WHERE p.IsActive = 1
+    WHERE p.IsActive = 1 AND p.IsDeleted = 0 AND (@CategoryId IS NULL OR p.CategoryId IN(SELECT CategoryId FROM @Categories))
 
       -- Loc theo Category
       AND
