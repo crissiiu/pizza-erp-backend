@@ -34,12 +34,12 @@ public static class CatalogManagementEndpoints
         });
         categories.MapPost("/", async (CategoryInput input, HttpContext context, ICatalogManagementRepository repository, CancellationToken token) =>
         {
-            input.Validate(); var id = await repository.SaveAsync("categories", null, input, null, token);
+            input = input.Normalize(); var id = await repository.SaveAsync("categories", null, input, null, token);
             return await Created("categories", id, context, repository, token);
         });
         categories.MapPut("/{id:int}", async (int id, CategoryInput input, HttpContext context, ICatalogManagementRepository repository, CancellationToken token) =>
         {
-            input.Validate(); await repository.SaveAsync("categories", id, input, ReadVersion(context), token);
+            input = input.Normalize(); await repository.SaveAsync("categories", id, input, ReadVersion(context), token);
             return await Detail("categories", id, context, repository, token, NotificationCode.Updated);
         });
         return endpoints;

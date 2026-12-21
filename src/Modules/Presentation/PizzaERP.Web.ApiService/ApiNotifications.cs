@@ -7,7 +7,10 @@ public enum NotificationCode
     InvalidPage = 50001, InvalidPageSize = 50002, InvalidLimit = 50003, InvalidCursor = 50004,
     Unauthorized = 40100, Forbidden = 40300, NotFound = 50104, Conflict = 50109,
     StaleVersion = 50112, PreconditionRequired = 42800, BusinessRule = 42200,
-    InternalError = 50000, DatabaseUnavailable = 50300
+    InternalError = 50000, DatabaseUnavailable = 50300,
+    DuplicateCategoryCode = 50201, DuplicateCategoryName = 50202,
+    CategoryHasProducts = 50203, CategoryHasChildren = 50204,
+    InvalidCategoryParent = 50205, CategoryCycle = 50206, CategoryDepthExceeded = 50207
 }
 
 public sealed record ApiNotification(int Code, string Message, string Type);
@@ -17,6 +20,13 @@ public static class ApiNotifications
 {
     public static (int Status, string Message) Describe(NotificationCode code) => code switch
     {
+        NotificationCode.DuplicateCategoryCode => (409, "Mã danh mục đã tồn tại."),
+        NotificationCode.DuplicateCategoryName => (409, "Tên danh mục đã tồn tại."),
+        NotificationCode.CategoryHasProducts => (409, "Không thể xóa danh mục còn sản phẩm, kể cả sản phẩm đã xóa mềm."),
+        NotificationCode.CategoryHasChildren => (409, "Không thể xóa danh mục còn danh mục con."),
+        NotificationCode.InvalidCategoryParent => (409, "Danh mục cha không tồn tại, đã xóa hoặc ngừng hoạt động."),
+        NotificationCode.CategoryCycle => (409, "Không thể chuyển danh mục vào chính nó hoặc danh mục con của nó."),
+        NotificationCode.CategoryDepthExceeded => (409, "Cây danh mục không được vượt quá 20 cấp."),
         NotificationCode.Loaded => (200, "Lấy dữ liệu thành công."),
         NotificationCode.Created => (201, "Thêm mới thành công."),
         NotificationCode.Updated => (200, "Cập nhật thành công."),
@@ -60,6 +70,10 @@ public static class ApiNotifications
 
     public static NotificationCode FromSqlNumber(int number) => number switch
     {
+        50201 => NotificationCode.DuplicateCategoryCode, 50202 => NotificationCode.DuplicateCategoryName,
+        50203 => NotificationCode.CategoryHasProducts, 50204 => NotificationCode.CategoryHasChildren,
+        50205 => NotificationCode.InvalidCategoryParent, 50206 => NotificationCode.CategoryCycle,
+        50207 => NotificationCode.CategoryDepthExceeded,
         50001 => NotificationCode.InvalidPage, 50002 => NotificationCode.InvalidPageSize,
         50003 => NotificationCode.InvalidLimit, 50004 => NotificationCode.InvalidCursor,
         50100 => NotificationCode.InvalidInput, 50104 => NotificationCode.NotFound,
