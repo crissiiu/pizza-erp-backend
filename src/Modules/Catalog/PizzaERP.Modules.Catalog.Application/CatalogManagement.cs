@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text;
 
 namespace PizzaERP.Modules.Catalog.Application;
 
@@ -37,9 +38,33 @@ public sealed record ProductInput(string ProductCode, string ProductName, int Ca
 
 public sealed record CategoryInput(string CategoryCode, string CategoryName, int? ParentCategoryId, int SortOrder, bool IsActive)
 {
+    public CategoryInput Normalize()
+    {
+        var normalized = this with
+        {
+            CategoryCode = NormalizeWhitespace(CategoryCode).ToUpperInvariant(),
+            CategoryName = NormalizeWhitespace(CategoryName)
+        };
+        normalized.Validate();
+        return normalized;
+    }
+
+    private static string NormalizeWhitespace(string? value)
+    {
+        try
+        {
+            return string.Join(" ", (value ?? "").Normalize(NormalizationForm.FormC)
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        }
+        catch (ArgumentException)
+        {
+            throw new ValidationException("Invalid category Unicode text.");
+        }
+    }
+
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(CategoryCode) || CategoryCode.Length > 20 || CategoryCode.Any(character => character > 127) ||
+        if (string.IsNullOrWhiteSpace(CategoryCode) || CategoryCode.Length > 20 || CategoryCode.Any(character => character < 32 || character > 126) ||
             string.IsNullOrWhiteSpace(CategoryName) || CategoryName.Length > 150 || ParentCategoryId <= 0 || SortOrder < 0)
             throw new ValidationException("Invalid category code, name, parent or sort order.");
     }

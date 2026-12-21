@@ -29,3 +29,4 @@ The existing database materials are included in this repo under `Database/` and 
 ## API documentation
 
 - [Product API usage guide (Vietnamese)](PRODUCT_API.md)
+- [Category tree API: setup, requests, deletion rules and troubleshooting (Vietnamese)](docs/category-usage.md)
