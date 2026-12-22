@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UserSecretsId>pizzaerp-sample-worker</UserSecretsId></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" Version="7.1.2" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <ProjectReference Include="../../Modules/Identity/PizzaERP.Modules.Identity.Infrastructure/PizzaERP.Modules.Identity.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

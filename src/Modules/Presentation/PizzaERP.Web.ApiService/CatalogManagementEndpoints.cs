@@ -5,8 +5,8 @@ public static class CatalogManagementEndpoints
 {
     public static IEndpointRouteBuilder MapCatalogManagementEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var products = endpoints.MapGroup("/api/catalog/products");
-        var categories = endpoints.MapGroup("/api/catalog/categories");
+        var products = endpoints.MapGroup("/api/catalog/products").RequireAuthorization("catalog.read");
+        var categories = endpoints.MapGroup("/api/catalog/categories").RequireAuthorization("catalog.read");
         categories.MapGet("/tree", async (ICatalogManagementRepository repository, CancellationToken token) => ApiNotifications.Success(await repository.GetTreeAsync(token)));
         foreach (var resource in new[] { "products", "categories" })
         {
@@ -18,7 +18,7 @@ public static class CatalogManagementEndpoints
                 var version = ReadVersion(context);
                 await repository.DeleteAsync(resource, id, version, token);
                 return ApiNotifications.Success(null, NotificationCode.Deleted);
-            });
+            }).RequireAuthorization("catalog.write");
         }
         products.MapPost("/", async (ProductInput input, HttpContext context, ICatalogManagementRepository repository, CancellationToken token) =>
         {
@@ -26,22 +26,22 @@ public static class CatalogManagementEndpoints
             if (input.Variants.Any(variant => variant.VariantId.HasValue)) throw new ValidationException("New variants must not have IDs.");
             var id = await repository.SaveAsync("products", null, input, null, token);
             return await Created("products", id, context, repository, token);
-        });
+        }).RequireAuthorization("catalog.write");
         products.MapPut("/{id:int}", async (int id, ProductInput input, HttpContext context, ICatalogManagementRepository repository, CancellationToken token) =>
         {
             input.Validate(); await repository.SaveAsync("products", id, input, ReadVersion(context), token);
             return await Detail("products", id, context, repository, token, NotificationCode.Updated);
-        });
+        }).RequireAuthorization("catalog.write");
         categories.MapPost("/", async (CategoryInput input, HttpContext context, ICatalogManagementRepository repository, CancellationToken token) =>
         {
             input = input.Normalize(); var id = await repository.SaveAsync("categories", null, input, null, token);
             return await Created("categories", id, context, repository, token);
-        });
+        }).RequireAuthorization("catalog.write");
         categories.MapPut("/{id:int}", async (int id, CategoryInput input, HttpContext context, ICatalogManagementRepository repository, CancellationToken token) =>
         {
             input = input.Normalize(); await repository.SaveAsync("categories", id, input, ReadVersion(context), token);
             return await Detail("categories", id, context, repository, token, NotificationCode.Updated);
-        });
+        }).RequireAuthorization("catalog.write");
         return endpoints;
     }
 

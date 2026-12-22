@@ -17,8 +17,7 @@ public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactor
         ProductOffsetQuery query,
         CancellationToken cancellationToken)
     {
-        await using var connection = connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
         await using var command = connection.CreateCommand();
         command.CommandText = "Catalog.GetProductsOffset";
@@ -57,8 +56,7 @@ public sealed class ProductReadRepository(ISqlConnectionFactory connectionFactor
         if (cursor is not null && (cursor.Category != query.Category || cursor.CategoryId != query.CategoryId || cursor.IncludeDescendants != query.IncludeDescendants))
             throw new InvalidProductCursorException();
 
-        await using var connection = connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
         await using var command = connection.CreateCommand();
         command.CommandText = "Catalog.GetProductsCursor";

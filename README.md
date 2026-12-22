@@ -28,5 +28,9 @@ The existing database materials are included in this repo under `Database/` and 
 
 ## API documentation
 
-- [Product API usage guide (Vietnamese)](PRODUCT_API.md)
+- [Hướng dẫn từng loại API và thứ tự gọi trong Postman](docs/api/HUONG_DAN_SU_DUNG_API.md)
+- [SaaS authentication, tenant and service API for frontend](docs/SAAS_API_FRONTEND.md)
+- [SaaS setup, SQL migration and sample services](docs/SAAS_SETUP.md)
+
+Catalog now requires a resolved tenant host and authenticated membership. Configure the separate control database and apply the tenant isolation migration before using the protected API. Ordinary startup never runs business migrations.
 - [Category tree API: setup, requests, deletion rules and troubleshooting (Vietnamese)](docs/category-usage.md)

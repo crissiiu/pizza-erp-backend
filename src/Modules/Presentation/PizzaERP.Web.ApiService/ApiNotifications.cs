@@ -8,6 +8,7 @@ public enum NotificationCode
     Unauthorized = 40100, Forbidden = 40300, NotFound = 50104, Conflict = 50109,
     StaleVersion = 50112, PreconditionRequired = 42800, BusinessRule = 42200,
     InternalError = 50000, DatabaseUnavailable = 50300,
+    RateLimited = 42900,
     DuplicateCategoryCode = 50201, DuplicateCategoryName = 50202,
     CategoryHasProducts = 50203, CategoryHasChildren = 50204,
     InvalidCategoryParent = 50205, CategoryCycle = 50206, CategoryDepthExceeded = 50207
@@ -20,6 +21,7 @@ public static class ApiNotifications
 {
     public static (int Status, string Message) Describe(NotificationCode code) => code switch
     {
+        NotificationCode.RateLimited => (429, "Too many requests. Retry later."),
         NotificationCode.DuplicateCategoryCode => (409, "Mã danh mục đã tồn tại."),
         NotificationCode.DuplicateCategoryName => (409, "Tên danh mục đã tồn tại."),
         NotificationCode.CategoryHasProducts => (409, "Không thể xóa danh mục còn sản phẩm, kể cả sản phẩm đã xóa mềm."),
@@ -87,6 +89,7 @@ public static class ApiNotifications
         403 => NotificationCode.Forbidden, 404 => NotificationCode.NotFound,
         409 => NotificationCode.Conflict, 412 => NotificationCode.StaleVersion,
         422 => NotificationCode.BusinessRule, 428 => NotificationCode.PreconditionRequired,
+        429 => NotificationCode.RateLimited,
         503 => NotificationCode.DatabaseUnavailable, _ => NotificationCode.InternalError
     };
 }

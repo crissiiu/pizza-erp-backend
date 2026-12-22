@@ -9,8 +9,7 @@ public sealed class CatalogManagementRepository(ISqlConnectionFactory connection
 {
     public async Task<CatalogDocument?> GetAsync(string resource, int id, CancellationToken cancellationToken)
     {
-        await using var connection = connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "Catalog.GetManagementDocument";
         command.CommandType = CommandType.StoredProcedure;
@@ -22,8 +21,7 @@ public sealed class CatalogManagementRepository(ISqlConnectionFactory connection
 
     public async Task<JsonElement> GetTreeAsync(CancellationToken cancellationToken)
     {
-        await using var connection = connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT CategoryId, ParentCategoryId, CategoryCode, CategoryName, SortOrder, IsActive FROM Catalog.Categories WHERE IsDeleted=0 ORDER BY SortOrder, CategoryName, CategoryId";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -47,8 +45,7 @@ public sealed class CatalogManagementRepository(ISqlConnectionFactory connection
 
     private async Task<object?> ExecuteAsync(string resource, int? id, string? payload, byte[]? version, bool delete, CancellationToken cancellationToken)
     {
-        await using var connection = connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = resource == "products" ? "Catalog.SaveProduct" : "Catalog.SaveCategory";
         command.CommandType = CommandType.StoredProcedure;

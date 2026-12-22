@@ -18,8 +18,7 @@ public sealed class CatalogQueryService(ISqlConnectionFactory connectionFactory)
             WHERE p.IsDeleted = 0 AND (@ActiveOnly = 0 OR p.IsActive = 1)
             ORDER BY p.ProductName, v.VariantId;
             """;
-        await using var connection = connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellationToken);
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.CommandType = CommandType.Text;

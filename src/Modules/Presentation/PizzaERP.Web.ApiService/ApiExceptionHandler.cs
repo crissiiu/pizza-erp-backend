@@ -8,8 +8,22 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
+        if (exception is PizzaERP.Modules.Identity.Infrastructure.Saas.SaasApiException saas)
+        {
+            context.Response.StatusCode = saas.Status;
+            await Results.Problem(statusCode: saas.Status, title: saas.Code, detail: saas.Message,
+                extensions: new Dictionary<string, object?> { ["errorCode"] = saas.Code, ["traceId"] = context.TraceIdentifier }).ExecuteAsync(context);
+            return true;
+        }
+        if (exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            context.Response.StatusCode = 409;
+            await Results.Problem(statusCode: 409, title: "concurrent_update", detail: "Reload before saving.").ExecuteAsync(context);
+            return true;
+        }
         var code = exception switch
         {
+            Microsoft.EntityFrameworkCore.DbUpdateException { InnerException: SqlException sql } => ApiNotifications.FromSqlNumber(sql.Number),
             System.ComponentModel.DataAnnotations.ValidationException or BadHttpRequestException => NotificationCode.InvalidInput,
             CatalogPreconditionException => NotificationCode.PreconditionRequired,
             InvalidProductCursorException => NotificationCode.InvalidCursor,

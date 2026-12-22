@@ -1,6 +1,11 @@
 **/bin/
 **/obj/
+**/TestResults/
 **/*.user
 **/*.suo
 .vs/
+.local/
+**/appsettings.Local.json
+**/.env
 docs/*
+**/tests/*

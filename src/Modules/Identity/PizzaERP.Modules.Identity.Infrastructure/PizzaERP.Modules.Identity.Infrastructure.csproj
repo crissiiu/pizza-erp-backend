@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.30" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.30" />
     <ProjectReference Include="..\PizzaERP.Modules.Identity.Application\PizzaERP.Modules.Identity.Application.csproj" />
     <ProjectReference Include="..\PizzaERP.Modules.Identity.Domain\PizzaERP.Modules.Identity.Domain.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\PizzaERP.Infrastructure.Shared\PizzaERP.Infrastructure.Shared.csproj" />
