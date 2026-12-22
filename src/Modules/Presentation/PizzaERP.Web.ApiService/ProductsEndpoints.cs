@@ -5,7 +5,7 @@ public static class ProductsEndpoints
 {
     public static IEndpointRouteBuilder MapCatalogProductEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var group = endpoints.MapGroup("/api/catalog/products");
+        var group = endpoints.MapGroup("/api/catalog/products").RequireAuthorization("catalog.read");
         group.MapGet("/offset", GetOffsetPageAsync);
         group.MapGet("/cursor", GetCursorPageAsync);
         return endpoints;

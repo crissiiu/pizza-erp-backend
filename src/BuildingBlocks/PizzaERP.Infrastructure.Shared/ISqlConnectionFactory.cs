@@ -4,5 +4,5 @@ namespace PizzaERP.Infrastructure.Shared;
 
 public interface ISqlConnectionFactory
 {
-    DbConnection CreateConnection();
+    Task<DbConnection> OpenConnectionAsync(CancellationToken cancellationToken = default);
 }

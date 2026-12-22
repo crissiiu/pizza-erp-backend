@@ -5,6 +5,9 @@
     <Project Path="src/BuildingBlocks/PizzaERP.SharedKernel/PizzaERP.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/deploy/" />
+  <Folder Name="/src/Workers/">
+    <Project Path="src/Workers/PizzaERP.Sample.Worker/PizzaERP.Sample.Worker.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Modules/Catalog/">
     <Project Path="src/Modules/Catalog/PizzaERP.Modules.Catalog.Application/PizzaERP.Modules.Catalog.Application.csproj" />

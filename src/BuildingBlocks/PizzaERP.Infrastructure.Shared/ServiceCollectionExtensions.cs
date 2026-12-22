@@ -7,7 +7,8 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddPizzaErpSqlServer(this IServiceCollection services)
     {
-        services.AddSingleton<ISqlConnectionFactory, SqlServerConnectionFactory>();
+        services.AddScoped<TenantContext>();
+        services.AddScoped<ISqlConnectionFactory, SqlServerConnectionFactory>();
         return services;
     }
 

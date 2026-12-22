@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.30" />
+    <PackageReference Include="Otp.NET" Version="1.4.0" />
+    <ProjectReference Include="../../Modules/Presentation/PizzaERP.Web.ApiService/PizzaERP.Web.ApiService.csproj" />
+    <ProjectReference Include="../../Workers/PizzaERP.Sample.Worker/PizzaERP.Sample.Worker.csproj" />
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
@@ -20,7 +24,6 @@
     <Using Include="Xunit" />
     <Using Include="Microsoft.AspNetCore.Http" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <Compile Include="..\..\Modules\Presentation\PizzaERP.Web.ApiService\ApiNotifications.cs" Link="ApiNotifications.cs" />
   </ItemGroup>
 
 </Project>
