@@ -73,6 +73,14 @@ public sealed class TenantPermissionHandler(SaasDbContext db, ResolvedTenant res
             return;
         }
         if (resolved.Tenant is not { } tenant) return;
+        if (context.User.Identity.AuthenticationType == "Bearer")
+        {
+            var tokenFeature = requirement.Permission.StartsWith("catalog.") ? "catalog" : requirement.Permission.StartsWith("sample.") ? "sample" : null;
+            if (context.User.HasClaim("tenant", tenant.Id.ToString()) && context.User.HasClaim("permission", requirement.Permission)
+                && context.User.FindAll("scope").SelectMany(c => c.Value.Split(' ')).Contains("identity")
+                && (tokenFeature is null || context.User.HasClaim("feature", tokenFeature))) context.Succeed(requirement);
+            return;
+        }
         var membership = await db.Memberships.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.Id && x.UserId == userId && x.IsActive);
         if (membership is null || !SaasPermissions.For(membership).Contains(requirement.Permission)) return;
         var feature = requirement.Permission.StartsWith("catalog.") ? "catalog" : requirement.Permission.StartsWith("sample.") ? "sample" : null;

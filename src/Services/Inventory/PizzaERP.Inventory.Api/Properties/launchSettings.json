@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "PizzaERP.Inventory.Api": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:61555;http://localhost:61559"
+    }
+  }
+}

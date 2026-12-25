@@ -1,0 +1,5 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pizzaerp
+resources: [gateway.yaml]
+# payment.yaml is opt-in after OIDC, DB setup, VNPay secrets and IPN registration are verified.

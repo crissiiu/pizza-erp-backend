@@ -1,0 +1,6 @@
+<Solution>
+ <Project Path="PizzaERP.Catalog.Domain/PizzaERP.Catalog.Domain.csproj" />
+ <Project Path="PizzaERP.Catalog.Application/PizzaERP.Catalog.Application.csproj" />
+ <Project Path="PizzaERP.Catalog.Infrastructure/PizzaERP.Catalog.Infrastructure.csproj" />
+ <Project Path="PizzaERP.Catalog.Api/PizzaERP.Catalog.Api.csproj" />
+</Solution>

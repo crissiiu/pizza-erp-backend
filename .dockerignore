@@ -1,0 +1,14 @@
+.git
+.agents
+.codex
+ECC
+**/bin
+**/obj
+**/TestResults
+**/.local
+**/.env
+**/.env.*
+**/appsettings.Local.json
+**/*.user
+**/*.suo
+node_modules

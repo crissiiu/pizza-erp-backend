@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "dev-dotnet-backend-engineer": {
+      "commit": "1030c1a5e090435df1944794544dc5fd6f16d2e5",
+      "computedHash": "d965c31aa55472ea8290b78f187ac580278a2f8f077e2afaca96bbee54f361ec",
+      "skillPath": ".claude/skills/dev-dotnet-backend-engineer/SKILL.md",
+      "source": "ThiagoGuislotti/copilot-instructions",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

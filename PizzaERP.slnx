@@ -3,8 +3,9 @@
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/PizzaERP.Infrastructure.Shared/PizzaERP.Infrastructure.Shared.csproj" />
     <Project Path="src/BuildingBlocks/PizzaERP.SharedKernel/PizzaERP.SharedKernel.csproj" />
+    <Project Path="src/BuildingBlocks/PizzaERP.Messaging.Kafka/PizzaERP.Messaging.Kafka.csproj" />
+    <Project Path="src/BuildingBlocks/PizzaERP.Observability/PizzaERP.Observability.csproj" />
   </Folder>
-  <Folder Name="/src/deploy/" />
   <Folder Name="/src/Workers/">
     <Project Path="src/Workers/PizzaERP.Sample.Worker/PizzaERP.Sample.Worker.csproj" />
   </Folder>
@@ -29,11 +30,104 @@
     <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Domain/PizzaERP.Modules.Sales.Domain.csproj" />
     <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Infrastructure/PizzaERP.Modules.Sales.Infrastructure.csproj" />
   </Folder>
-  <Folder Name="/src/Presentation/">
-    <Project Path="src/Modules/Presentation/PizzaERP.Web.ApiService/PizzaERP.Web.ApiService.csproj" />
-  </Folder>
   <Folder Name="/src/tests/">
     <Project Path="src/tests/PizzaERP.Application.Tests/PizzaERP.Application.Tests.csproj" />
     <Project Path="src/tests/PizzaERP.Domain.Tests/PizzaERP.Domain.Tests.csproj" />
+  </Folder>
+  <Folder Name="/src/Gateways/">
+    <Project Path="src/Gateways/PizzaERP.ApiGateway/PizzaERP.ApiGateway.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PizzaERP.Extraction.Tests/PizzaERP.Extraction.Tests.csproj" />
+    <Project Path="tests/PizzaERP.Gateway.Tests/PizzaERP.Gateway.Tests.csproj" />
+    <Project Path="tests/PizzaERP.Messaging.Tests/PizzaERP.Messaging.Tests.csproj" />
+    <Project Path="tests/PizzaERP.Ordering.UnitTests/PizzaERP.Ordering.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Inventory.UnitTests/PizzaERP.Inventory.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Store.UnitTests/PizzaERP.Store.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Payment.UnitTests/PizzaERP.Payment.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Kitchen.UnitTests/PizzaERP.Kitchen.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Customer.UnitTests/PizzaERP.Customer.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Promotion.UnitTests/PizzaERP.Promotion.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Notification.UnitTests/PizzaERP.Notification.UnitTests.csproj" />
+    <Project Path="tests/PizzaERP.Reporting.UnitTests/PizzaERP.Reporting.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Presentation/">
+    <Project Path="src/Modules/Presentation/PizzaERP.Web.ApiService/PizzaERP.Web.ApiService.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Ordering/">
+    <Project Path="src/Services/Ordering/PizzaERP.Ordering.Domain/PizzaERP.Ordering.Domain.csproj" />
+    <Project Path="src/Services/Ordering/PizzaERP.Ordering.Application/PizzaERP.Ordering.Application.csproj" />
+    <Project Path="src/Services/Ordering/PizzaERP.Ordering.Infrastructure/PizzaERP.Ordering.Infrastructure.csproj" />
+    <Project Path="src/Services/Ordering/PizzaERP.Ordering.Api/PizzaERP.Ordering.Api.csproj" />
+    <Project Path="src/Services/Ordering/PizzaERP.Ordering.Worker/PizzaERP.Ordering.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Identity/">
+    <Project Path="src/Services/Identity/PizzaERP.Identity.Api/PizzaERP.Identity.Api.csproj" />
+    <Project Path="src/Services/Identity/PizzaERP.Identity.Application/PizzaERP.Identity.Application.csproj" />
+    <Project Path="src/Services/Identity/PizzaERP.Identity.Domain/PizzaERP.Identity.Domain.csproj" />
+    <Project Path="src/Services/Identity/PizzaERP.Identity.Infrastructure/PizzaERP.Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Inventory/">
+    <Project Path="src/Services/Inventory/PizzaERP.Inventory.Domain/PizzaERP.Inventory.Domain.csproj" />
+    <Project Path="src/Services/Inventory/PizzaERP.Inventory.Application/PizzaERP.Inventory.Application.csproj" />
+    <Project Path="src/Services/Inventory/PizzaERP.Inventory.Infrastructure/PizzaERP.Inventory.Infrastructure.csproj" />
+    <Project Path="src/Services/Inventory/PizzaERP.Inventory.Api/PizzaERP.Inventory.Api.csproj" />
+    <Project Path="src/Services/Inventory/PizzaERP.Inventory.Worker/PizzaERP.Inventory.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Store/">
+    <Project Path="src/Services/Store/PizzaERP.Store.Domain/PizzaERP.Store.Domain.csproj" />
+    <Project Path="src/Services/Store/PizzaERP.Store.Application/PizzaERP.Store.Application.csproj" />
+    <Project Path="src/Services/Store/PizzaERP.Store.Infrastructure/PizzaERP.Store.Infrastructure.csproj" />
+    <Project Path="src/Services/Store/PizzaERP.Store.Api/PizzaERP.Store.Api.csproj" />
+    <Project Path="src/Services/Store/PizzaERP.Store.Worker/PizzaERP.Store.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Payment/">
+    <Project Path="src/Services/Payment/PizzaERP.Payment.Domain/PizzaERP.Payment.Domain.csproj" />
+    <Project Path="src/Services/Payment/PizzaERP.Payment.Application/PizzaERP.Payment.Application.csproj" />
+    <Project Path="src/Services/Payment/PizzaERP.Payment.Infrastructure/PizzaERP.Payment.Infrastructure.csproj" />
+    <Project Path="src/Services/Payment/PizzaERP.Payment.Api/PizzaERP.Payment.Api.csproj" />
+    <Project Path="src/Services/Payment/PizzaERP.Payment.Worker/PizzaERP.Payment.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Kitchen/">
+    <Project Path="src/Services/Kitchen/PizzaERP.Kitchen.Domain/PizzaERP.Kitchen.Domain.csproj" />
+    <Project Path="src/Services/Kitchen/PizzaERP.Kitchen.Application/PizzaERP.Kitchen.Application.csproj" />
+    <Project Path="src/Services/Kitchen/PizzaERP.Kitchen.Infrastructure/PizzaERP.Kitchen.Infrastructure.csproj" />
+    <Project Path="src/Services/Kitchen/PizzaERP.Kitchen.Api/PizzaERP.Kitchen.Api.csproj" />
+    <Project Path="src/Services/Kitchen/PizzaERP.Kitchen.Worker/PizzaERP.Kitchen.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/" />
+  <Folder Name="/src/Services/Catalog/">
+    <Project Path="src/Services/Catalog/PizzaERP.Catalog.Api/PizzaERP.Catalog.Api.csproj" />
+    <Project Path="src/Services/Catalog/PizzaERP.Catalog.Application/PizzaERP.Catalog.Application.csproj" />
+    <Project Path="src/Services/Catalog/PizzaERP.Catalog.Domain/PizzaERP.Catalog.Domain.csproj" />
+    <Project Path="src/Services/Catalog/PizzaERP.Catalog.Infrastructure/PizzaERP.Catalog.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Customer/">
+    <Project Path="src/Services/Customer/PizzaERP.Customer.Domain/PizzaERP.Customer.Domain.csproj" />
+    <Project Path="src/Services/Customer/PizzaERP.Customer.Application/PizzaERP.Customer.Application.csproj" />
+    <Project Path="src/Services/Customer/PizzaERP.Customer.Infrastructure/PizzaERP.Customer.Infrastructure.csproj" />
+    <Project Path="src/Services/Customer/PizzaERP.Customer.Api/PizzaERP.Customer.Api.csproj" />
+    <Project Path="src/Services/Customer/PizzaERP.Customer.Worker/PizzaERP.Customer.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Promotion/">
+    <Project Path="src/Services/Promotion/PizzaERP.Promotion.Domain/PizzaERP.Promotion.Domain.csproj" />
+    <Project Path="src/Services/Promotion/PizzaERP.Promotion.Application/PizzaERP.Promotion.Application.csproj" />
+    <Project Path="src/Services/Promotion/PizzaERP.Promotion.Infrastructure/PizzaERP.Promotion.Infrastructure.csproj" />
+    <Project Path="src/Services/Promotion/PizzaERP.Promotion.Api/PizzaERP.Promotion.Api.csproj" />
+    <Project Path="src/Services/Promotion/PizzaERP.Promotion.Worker/PizzaERP.Promotion.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Notification/">
+    <Project Path="src/Services/Notification/PizzaERP.Notification.Domain/PizzaERP.Notification.Domain.csproj" />
+    <Project Path="src/Services/Notification/PizzaERP.Notification.Application/PizzaERP.Notification.Application.csproj" />
+    <Project Path="src/Services/Notification/PizzaERP.Notification.Infrastructure/PizzaERP.Notification.Infrastructure.csproj" />
+    <Project Path="src/Services/Notification/PizzaERP.Notification.Api/PizzaERP.Notification.Api.csproj" />
+    <Project Path="src/Services/Notification/PizzaERP.Notification.Worker/PizzaERP.Notification.Worker.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Reporting/">
+    <Project Path="src/Services/Reporting/PizzaERP.Reporting.Domain/PizzaERP.Reporting.Domain.csproj" />
+    <Project Path="src/Services/Reporting/PizzaERP.Reporting.Application/PizzaERP.Reporting.Application.csproj" />
+    <Project Path="src/Services/Reporting/PizzaERP.Reporting.Infrastructure/PizzaERP.Reporting.Infrastructure.csproj" />
+    <Project Path="src/Services/Reporting/PizzaERP.Reporting.Api/PizzaERP.Reporting.Api.csproj" />
+    <Project Path="src/Services/Reporting/PizzaERP.Reporting.Worker/PizzaERP.Reporting.Worker.csproj" />
   </Folder>
 </Solution>
