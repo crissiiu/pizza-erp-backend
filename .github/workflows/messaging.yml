@@ -1,0 +1,79 @@
+name: messaging-task07
+on:
+  push:
+    paths: [src/**, tests/**, tools/**, contracts/**, deploy/messaging/**, global.json, PizzaERP.slnx, .github/workflows/messaging.yml]
+  pull_request:
+    paths: [src/**, tests/**, tools/**, contracts/**, deploy/messaging/**, global.json, PizzaERP.slnx, .github/workflows/messaging.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Pizza_CI_Only!123456
+        ports: [1433:1433]
+        options: >-
+          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Pizza_CI_Only!123456' -C -Q 'SELECT 1' -b"
+          --health-interval=10s --health-timeout=5s --health-retries=30
+      kafka:
+        image: apache/kafka:4.1.1
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+        ports: [9092:9092]
+        options: >-
+          --health-cmd="/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval=10s --health-timeout=10s --health-retries=20
+    env:
+      # Public test-only credential for this ephemeral CI SQL container, never a deployment secret.
+      PIZZA_TEST_SQL: Server=localhost,1433;User Id=sa;Password=Pizza_CI_Only!123456;TrustServerCertificate=true
+      PIZZA_TEST_KAFKA: localhost:9092
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Message contract backward compatibility
+        env:
+          CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$CONTRACT_BASE"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base="origin/${{ github.event.repository.default_branch }}"; fi
+          python tools/Test-MessageContracts.py --base-ref "$base" --self-test
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            8.0.x
+      - name: Build lab and enforce service boundaries
+        shell: pwsh
+        run: |
+          dotnet build tools/PizzaERP.Messaging.Lab -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Lab build failed' }
+          ./tools/Test-PizzaArchitecture.ps1
+      - name: Real SQL and Kafka messaging tests
+        run: dotnet test tests/PizzaERP.Messaging.Tests -c Release --logger trx
+      - name: Catalog API atomic Outbox and dispatcher tests
+        run: dotnet test tests/PizzaERP.Extraction.Tests -c Release --filter "FullyQualifiedName~CatalogCrudQuoteIsolationAndAtomicOutbox|FullyQualifiedName~CatalogDispatcherUsesTenantSessionAndPublishesOrderedStableEnvelopes" --logger trx
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: messaging-test-results
+          path: '**/TestResults/*.trx'

@@ -15,7 +15,7 @@ public sealed record IntegrationMessage(Guid MessageId, string Type, int SchemaV
     public void Validate()
     {
         if (MessageId == Guid.Empty || TenantId == Guid.Empty || AggregateId == Guid.Empty || CorrelationId == Guid.Empty
-            || SchemaVersion != 1 || AggregateVersion < 1 || string.IsNullOrWhiteSpace(Type)
+            || OccurredAtUtc == default || SchemaVersion != 1 || AggregateVersion < 1 || string.IsNullOrWhiteSpace(Type)
             || Payload.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid integration envelope.");
     }

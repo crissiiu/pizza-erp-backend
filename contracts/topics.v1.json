@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "partitionKey": "tenantId:N + : + aggregateId:N",
+  "groupPattern": "pizza.<environment>.<consumer-owner>.<role>.v1",
+  "retentionMs": 604800000,
+  "cleanupPolicy": "delete",
+  "localPartitions": 3,
+  "productionReplicationFactor": 3,
+  "productionMinInSyncReplicas": 2,
+  "owners": [
+    "identity",
+    "catalog",
+    "ordering",
+    "inventory",
+    "payment",
+    "kitchen",
+    "store",
+    "customer",
+    "promotion",
+    "notification",
+    "reporting"
+  ],
+  "kinds": [
+    "events",
+    "commands"
+  ],
+  "catalogTypes": [
+    "ProductPublished.v1",
+    "PriceChanged.v1",
+    "RecipePublished.v1"
+  ]
+}

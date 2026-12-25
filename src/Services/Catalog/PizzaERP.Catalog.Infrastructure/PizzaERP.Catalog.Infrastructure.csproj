@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../PizzaERP.Catalog.Application/PizzaERP.Catalog.Application.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/PizzaERP.Infrastructure.Shared/PizzaERP.Infrastructure.Shared.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/PizzaERP.Messaging.Kafka/PizzaERP.Messaging.Kafka.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
@@ -14,6 +15,7 @@
     <EmbeddedResource Include="../../../../Database/Migrations/20261219_CatalogManagement.sql" LogicalName="CatalogSchema.Management" />
     <EmbeddedResource Include="../../../../Database/Migrations/20261221_CategoryTreeRules.sql" LogicalName="CatalogSchema.CategoryRules" />
     <EmbeddedResource Include="../Database/001_Baseline.sql" LogicalName="CatalogSchema.Baseline" />
+    <EmbeddedResource Include="../Database/003_Dispatch.sql" LogicalName="CatalogSchema.Dispatch" />
     <EmbeddedResource Include="../Database/002_QuotesAndOutbox.sql" LogicalName="CatalogSchema.QuotesAndOutbox" />
     <EmbeddedResource Include="../../../../Database/StoredProcedures/Catalog/Products/Catalog_GetProductsOffset.sql" LogicalName="CatalogSchema.Offset" />
     <EmbeddedResource Include="../../../../Database/StoredProcedures/Catalog/Products/Catalog_GetProductsCursor.sql" LogicalName="CatalogSchema.Cursor" />

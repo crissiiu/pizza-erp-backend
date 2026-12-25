@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 namespace PizzaERP.Messaging.Kafka;
 
 // Each service supplies a connection restricted to its own database. No shared business tables.
-public sealed class MessageStore(string connectionString)
+public sealed partial class MessageStore(string connectionString)
 {
     public async Task<SqlConnection> OpenAsync(CancellationToken token = default)
     {
@@ -16,8 +16,11 @@ public sealed class MessageStore(string connectionString)
     {
         await using var connection = await OpenAsync(token);
         await using var command = connection.CreateCommand();
-        command.CommandText = Schema;
-        await command.ExecuteNonQueryAsync(token);
+        foreach (var batch in System.Text.RegularExpressions.Regex.Split(Schema, @"(?m)^\s*GO\s*$"))
+        {
+            command.CommandText = batch;
+            await command.ExecuteNonQueryAsync(token);
+        }
     }
     public static async Task EnqueueAsync(SqlConnection connection, SqlTransaction transaction,
         string topic, IntegrationMessage message, CancellationToken token = default)
@@ -33,13 +36,18 @@ public sealed class MessageStore(string connectionString)
     }
     public async Task<OutboxDelivery?> ClaimAsync(Guid owner, TimeSpan lease, CancellationToken token)
     {
+        if (owner == Guid.Empty || lease < TimeSpan.FromSeconds(1)) throw new ArgumentException("Owner and positive lease required.");
         await using var connection = await OpenAsync(token);
         await using var command = connection.CreateCommand();
         command.CommandText = """
+            SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
             ;WITH candidate AS (
-              SELECT TOP(1) * FROM Messaging.Outbox WITH (UPDLOCK,READPAST,ROWLOCK)
-              WHERE SentAt IS NULL AND (LeaseUntil IS NULL OR LeaseUntil < SYSUTCDATETIME())
-              ORDER BY CreatedAt,Id)
+              SELECT TOP(1) o.* FROM Messaging.Outbox o WITH (UPDLOCK,READPAST,ROWLOCK)
+              WHERE o.SentAt IS NULL AND (o.LeaseUntil IS NULL OR o.LeaseUntil < SYSUTCDATETIME())
+                AND NOT EXISTS (SELECT 1 FROM Messaging.Outbox earlier
+                  WHERE earlier.Topic=o.Topic AND earlier.MessageKey=o.MessageKey
+                    AND earlier.SentAt IS NULL AND earlier.DeliverySequence<o.DeliverySequence)
+              ORDER BY o.DeliverySequence)
             UPDATE candidate SET LeaseOwner=@owner,LeaseUntil=DATEADD(second,@seconds,SYSUTCDATETIME()),Attempts=Attempts+1
             OUTPUT inserted.Id,inserted.Topic,inserted.MessageKey,inserted.Envelope;
             """;
@@ -62,6 +70,12 @@ public sealed class MessageStore(string connectionString)
     {
         message.Validate();
         await using var connection = await OpenAsync(token);
+        // Never inherit a previous pooled tenant context when a handler accesses RLS business tables.
+        await using (var context = new SqlCommand("EXEC sys.sp_set_session_context @key=N'TenantId',@value=@tenant", connection))
+        {
+            context.Parameters.AddWithValue("@tenant", message.TenantId);
+            await context.ExecuteNonQueryAsync(token);
+        }
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable, token);
         await using var check = new SqlCommand("SELECT 1 FROM Messaging.Inbox WITH (UPDLOCK,HOLDLOCK) WHERE Consumer=@consumer AND TenantId=@tenant AND MessageId=@message", connection, transaction);
         check.Parameters.AddWithValue("@consumer", consumer); check.Parameters.AddWithValue("@tenant", message.TenantId); check.Parameters.AddWithValue("@message", message.MessageId);
@@ -73,29 +87,33 @@ public sealed class MessageStore(string connectionString)
         await transaction.CommitAsync(token);
         return true;
     }
-    public async Task QuarantineAsync(string consumer,string topic,int partition,long offset,string? envelope,CancellationToken token)
+    public async Task QuarantineAsync(string consumer, string topic, int partition, long offset,
+        string? envelope, CancellationToken token, string? key = null, string reason = "invalid-envelope", int attempts = 0)
     {
-        await using var c=await OpenAsync(token);await using var command=c.CreateCommand();
-        command.CommandText="""
-          IF NOT EXISTS(SELECT 1 FROM Messaging.Quarantine WITH(UPDLOCK,HOLDLOCK) WHERE Consumer=@consumer AND Topic=@topic AND PartitionId=@partition AND OffsetId=@offset)
-            INSERT Messaging.Quarantine(Consumer,Topic,PartitionId,OffsetId,Envelope) VALUES(@consumer,@topic,@partition,@offset,@body);
-          """;
-        command.Parameters.AddWithValue("@consumer",consumer);command.Parameters.AddWithValue("@topic",topic);command.Parameters.AddWithValue("@partition",partition);command.Parameters.AddWithValue("@offset",offset);command.Parameters.AddWithValue("@body",(object?)envelope??DBNull.Value);
-        await using var tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable,token);command.Transaction=tx;await command.ExecuteNonQueryAsync(token);await tx.CommitAsync(token);
+        await using var c = await OpenAsync(token);
+        await using var tx = (SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable, token);
+        await using var command = new SqlCommand("""
+            IF NOT EXISTS(SELECT 1 FROM Messaging.Quarantine WITH(UPDLOCK,HOLDLOCK)
+              WHERE Consumer=@consumer AND Topic=@topic AND PartitionId=@partition AND OffsetId=@offset)
+              INSERT Messaging.Quarantine(Consumer,Topic,PartitionId,OffsetId,Envelope,MessageKey,Reason,Attempts)
+              VALUES(@consumer,@topic,@partition,@offset,@body,@key,@reason,@attempts);
+            """, c, tx);
+        command.Parameters.AddWithValue("@consumer", consumer); command.Parameters.AddWithValue("@topic", topic);
+        command.Parameters.AddWithValue("@partition", partition); command.Parameters.AddWithValue("@offset", offset);
+        command.Parameters.AddWithValue("@body", (object?)envelope ?? DBNull.Value);
+        command.Parameters.AddWithValue("@key", (object?)key ?? DBNull.Value);
+        command.Parameters.AddWithValue("@reason", reason); command.Parameters.AddWithValue("@attempts", attempts);
+        await command.ExecuteNonQueryAsync(token); await tx.CommitAsync(token);
     }
-    private const string Schema = """
-        IF SCHEMA_ID('Messaging') IS NULL EXEC('CREATE SCHEMA Messaging');
-        IF OBJECT_ID('Messaging.Outbox') IS NULL
-        BEGIN
-          CREATE TABLE Messaging.Outbox(Id uniqueidentifier NOT NULL PRIMARY KEY,Topic nvarchar(249) NOT NULL,
-            MessageKey nvarchar(200) NOT NULL,Envelope nvarchar(max) NOT NULL,CreatedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
-            SentAt datetime2 NULL,LeaseOwner uniqueidentifier NULL,LeaseUntil datetime2 NULL,Attempts int NOT NULL DEFAULT 0);
-          CREATE INDEX IX_Outbox_Pending ON Messaging.Outbox(SentAt,LeaseUntil,CreatedAt);
-        END;
-        IF OBJECT_ID('Messaging.Quarantine') IS NULL CREATE TABLE Messaging.Quarantine(Consumer nvarchar(150) NOT NULL,Topic nvarchar(249) NOT NULL,PartitionId int NOT NULL,OffsetId bigint NOT NULL,Envelope nvarchar(max) NULL,CreatedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),PRIMARY KEY(Consumer,Topic,PartitionId,OffsetId));
-        IF OBJECT_ID('Messaging.Inbox') IS NULL
-          CREATE TABLE Messaging.Inbox(Consumer nvarchar(150) NOT NULL,TenantId uniqueidentifier NOT NULL,MessageId uniqueidentifier NOT NULL,
-            ProcessedAt datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),CONSTRAINT PK_MessagingInbox PRIMARY KEY(Consumer,TenantId,MessageId));
-        """;
+    private static string Schema
+    {
+        get
+        {
+            using var stream = typeof(MessageStore).Assembly.GetManifestResourceStream("Messaging.Schema")
+                ?? throw new InvalidOperationException("Missing messaging schema resource.");
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+    }
 }
 public sealed record OutboxDelivery(Guid Id, string Topic, string Key, string Envelope);

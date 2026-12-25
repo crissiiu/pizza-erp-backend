@@ -5,4 +5,5 @@
 <PackageReference Include="Confluent.Kafka" Version="2.12.0" />
 <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.3" />
 </ItemGroup>
+<ItemGroup><EmbeddedResource Include="Database/001_Messaging.sql" LogicalName="Messaging.Schema" /></ItemGroup>
 </Project>

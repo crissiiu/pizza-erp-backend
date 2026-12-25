@@ -1,0 +1,18 @@
+groups:
+  - name: pizza-messaging
+    rules:
+      - alert: PizzaMessagingParked
+        expr: sum(increase(pizza_messaging_parked_total[5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Messaging parked a message; inspect Quarantine before replay"
+          runbook_url: "docs/microservices/TASK_07_NGHIEM_THU.md"
+      - alert: PizzaMessagingFailures
+        expr: sum(increase(pizza_messaging_failures_total[5m])) > 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Messaging repeatedly failed; check SQL/Kafka and worker logs"

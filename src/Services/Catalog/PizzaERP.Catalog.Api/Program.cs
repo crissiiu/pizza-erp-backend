@@ -37,6 +37,17 @@ builder.Services.AddAuthorization(o =>
         o.AddPolicy(permission, p => p.RequireAuthenticatedUser().RequireClaim("permission", permission)
             .RequireAssertion(c => c.User.FindAll("scope").SelectMany(s => s.Value.Split(' ')).Contains("catalog")));
 });
+if (builder.Configuration.GetValue<bool>("Catalog:DispatchEnabled"))
+{
+    var tenants = builder.Configuration.GetSection("Catalog:DispatchTenants").Get<Guid[]>() ?? [];
+    if (tenants.Length == 0 || tenants.Any(t => t == Guid.Empty)) throw new InvalidOperationException("Configure Catalog:DispatchTenants explicitly.");
+    builder.Services.AddSingleton(new CatalogDispatchSettings(
+        builder.Configuration.GetConnectionString("Catalog") ?? throw new InvalidOperationException("Configure Catalog DB."), tenants));
+    builder.Services.AddSingleton<Confluent.Kafka.IProducer<string,string>>(_ => PizzaERP.Messaging.Kafka.KafkaClients.Producer(
+        builder.Configuration.GetSection("Kafka").Get<Confluent.Kafka.ProducerConfig>()
+        ?? throw new InvalidOperationException("Configure Kafka producer, including BootstrapServers.")));
+    builder.Services.AddHostedService<CatalogOutboxDispatcher>();
+}
 var app = builder.Build();
 if (args.Contains("--initialize-catalog"))
 {

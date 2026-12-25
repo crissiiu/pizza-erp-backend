@@ -14,7 +14,7 @@ public static class CatalogSchema
             throw new InvalidOperationException("Explicit new Catalog database and bootstrap tenant are required.");
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync(token);
-        foreach (var name in new[] { "Baseline", "Management", "CategoryRules", "TenantIsolation", "Offset", "Cursor", "QuotesAndOutbox" })
+        foreach (var name in new[] { "Baseline", "Management", "CategoryRules", "TenantIsolation", "Offset", "Cursor", "QuotesAndOutbox", "Dispatch" })
         {
             using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("CatalogSchema." + name)
                 ?? throw new InvalidOperationException("Missing schema resource: " + name);
