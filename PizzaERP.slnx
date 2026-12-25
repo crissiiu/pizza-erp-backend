@@ -130,4 +130,7 @@
     <Project Path="src/Services/Reporting/PizzaERP.Reporting.Api/PizzaERP.Reporting.Api.csproj" />
     <Project Path="src/Services/Reporting/PizzaERP.Reporting.Worker/PizzaERP.Reporting.Worker.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/PizzaERP.Messaging.Lab/PizzaERP.Messaging.Lab.csproj" />
+  </Folder>
 </Solution>
