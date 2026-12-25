@@ -25,7 +25,15 @@ else if (!builder.Environment.IsDevelopment()) throw new InvalidOperationExcepti
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddHttpClient<LegacyStoreDirectory>(client => { client.BaseAddress = new Uri(builder.Configuration["Legacy:StoreApi"] ?? "http://localhost:5383/"); client.Timeout = TimeSpan.FromSeconds(5); });
+builder.Services.AddHttpClient<LegacyStoreDirectory>(client =>
+{
+    var mode = builder.Configuration["Store:DirectoryMode"] ?? "legacy";
+    if (mode is not ("legacy" or "extracted")) throw new InvalidOperationException("Store:DirectoryMode must be legacy or extracted.");
+    client.BaseAddress = new Uri(mode == "extracted"
+        ? builder.Configuration["Store:Api"] ?? throw new InvalidOperationException("Set Store:Api for extracted directory.")
+        : builder.Configuration["Legacy:StoreApi"] ?? "http://localhost:5383/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 builder.Services.AddProblemDetails();
 var knownProxies = builder.Configuration.GetSection("Proxy:KnownProxies").Get<string[]>() ?? [];
 if (knownProxies.Length > 0) builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -52,7 +60,7 @@ builder.Services.AddOpenIddict()
             .SetUserInfoEndpointUris("/connect/userinfo").SetRevocationEndpointUris("/connect/revoke")
             .SetEndSessionEndpointUris("/connect/logout");
         o.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().RequireProofKeyForCodeExchange();
-        o.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "catalog", "identity");
+        o.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "catalog", "identity", "store");
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(5));
         o.SetRefreshTokenLifetime(TimeSpan.FromHours(8));
         o.DisableAccessTokenEncryption();

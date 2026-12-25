@@ -4,9 +4,8 @@ using PizzaERP.Identity.Infrastructure.Saas;
 
 namespace PizzaERP.Identity.Api;
 
-// Store remains a legacy-owned writer until Task 08. Identity validates store
-// assignments over its public API rather than querying another owner's database.
-public sealed class LegacyStoreDirectory(HttpClient client, IHttpContextAccessor accessor)
+// Compatibility adapter. Cutover is explicit; no cross-owner database reads or dual writes.
+public sealed class LegacyStoreDirectory(HttpClient client, IHttpContextAccessor accessor, IConfiguration configuration)
 {
     public sealed record Store(int StoreId, string StoreCode, string StoreName);
     private HttpRequestMessage Request(HttpMethod method, object? body = null)
@@ -14,7 +13,8 @@ public sealed class LegacyStoreDirectory(HttpClient client, IHttpContextAccessor
         var http = accessor.HttpContext ?? throw new InvalidOperationException();
         var bearer = http.Request.Headers.Authorization.ToString();
         if (!bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) throw new SaasApiException(401, "oidc_required", "Use the OIDC BFF session for legacy store operations.");
-        var request = new HttpRequestMessage(method, "/api/tenant/stores");
+        var extracted = configuration["Store:DirectoryMode"] == "extracted";
+        var request = new HttpRequestMessage(method, extracted ? "/api/stores/directory" : "/api/tenant/stores");
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(bearer);
         request.Headers.Host = http.Request.Host.Value;
         if (body is not null) request.Content = JsonContent.Create(body);
@@ -37,6 +37,8 @@ public sealed class LegacyStoreDirectory(HttpClient client, IHttpContextAccessor
     }
     public async Task<IResult> CreateAsync(object input, CancellationToken token)
     {
+        if (configuration["Store:DirectoryMode"] == "extracted")
+            throw new SaasApiException(409, "use_store_api", "Create branches with timezone and hours through POST /api/stores after Store cutover.");
         using var request = Request(HttpMethod.Post, input);
         using var response = await client.SendAsync(request, token);
         return Results.Content(await response.Content.ReadAsStringAsync(token), "application/json", statusCode: (int)response.StatusCode);

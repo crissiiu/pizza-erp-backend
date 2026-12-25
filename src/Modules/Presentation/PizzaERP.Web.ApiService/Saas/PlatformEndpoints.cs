@@ -139,6 +139,7 @@ public static class PlatformEndpoints
         }).RequireAuthorization("catalog.read");
         tenantApi.MapPost("/stores", async (StoreInput input, HttpContext http, ISqlConnectionFactory sql, ResolvedTenant resolved, SaasDbContext db) =>
         {
+            Check(http.RequestServices.GetRequiredService<IConfiguration>().GetValue("Store:WriterEnabled", true), 409, "store_writer_disabled", "Legacy Store writer is disabled for extraction.");
             Check(input.StoreCode is { Length: > 0 and <= 20 } && input.StoreName is { Length: > 0 and <= 150 } && input.Address is { Length: > 0 and <= 255 } && (input.Phone is null || input.Phone.Length <= 20), 400, "invalid_store", "Invalid store fields.");
             await using var c = await sql.OpenConnectionAsync(http.RequestAborted); await using var cmd = c.CreateCommand();
             cmd.CommandText = "INSERT Auth.Stores(StoreCode,StoreName,Address,Phone) OUTPUT INSERTED.StoreId VALUES(@Code,@Name,@Address,@Phone)";

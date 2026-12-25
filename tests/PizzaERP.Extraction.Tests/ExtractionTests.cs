@@ -1,6 +1,7 @@
 extern alias IdentityService;
 extern alias CatalogService;
 extern alias LegacyService;
+extern alias StoreService;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -75,12 +76,12 @@ public sealed class ExtractionTests : IAsyncLifetime
             .ConfigureServices(s => { s.AddSingleton<TimeProvider>(clock); s.Configure<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>("Bearer", o => o.BackchannelHttpHandler = identity.Server.CreateHandler()); }));
     }
     private HttpClient IdentityClient() => identity.CreateClient(new() { BaseAddress = new Uri("http://identity.localhost"), AllowAutoRedirect = false, HandleCookies = false });
-    private async Task<JsonElement> LoginAsync(string? challenge = null, string recoveryCode = "", string email = "owner@test.local")
+    private async Task<JsonElement> LoginAsync(string? challenge = null, string recoveryCode = "", string email = "owner@test.local", bool storeScope = false)
     {
         using var client = IdentityClient();
         var verifier = new string('a', 64);
         challenge ??= Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        var authorize = $"/connect/authorize?client_id=pizza-bff&response_type=code&scope=openid%20profile%20offline_access%20catalog%20identity&redirect_uri={Uri.EscapeDataString("http://domino.localhost:3000/api/bff/callback")}&tenant={tenant}&state=test-state&nonce=test-nonce&code_challenge={challenge}&code_challenge_method=S256";
+        var authorize = $"/connect/authorize?client_id=pizza-bff&response_type=code&scope=openid%20profile%20offline_access%20catalog%20identity{(storeScope ? "%20store" : "")}&redirect_uri={Uri.EscapeDataString("http://domino.localhost:3000/api/bff/callback")}&tenant={tenant}&state=test-state&nonce=test-nonce&code_challenge={challenge}&code_challenge_method=S256";
         var initial = await client.GetAsync(authorize);
         Assert.True(initial.StatusCode == HttpStatusCode.Redirect, $"Initial authorize: {initial.StatusCode} {await initial.Content.ReadAsStringAsync()}");
         var loginUrl = initial.Headers.Location!.ToString();
@@ -264,6 +265,11 @@ public sealed class ExtractionTests : IAsyncLifetime
         using var forged = new HttpRequestMessage(HttpMethod.Get, "/api/tenant/stores"); forged.Headers.Host = "other.localhost";
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(forged)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/catalog/categories", new { categoryCode = "NO", categoryName = "Disabled writer", isActive = true })).StatusCode);
+        legacy.Services.GetRequiredService<IConfiguration>()["Store:WriterEnabled"] = "false";
+        var disabled = await client.PostAsJsonAsync("/api/tenant/stores", new { storeCode = "BLOCKED", storeName = "Blocked writer", address = "Test address" });
+        Assert.Equal(HttpStatusCode.Conflict, disabled.StatusCode);
+        Assert.Contains("store_writer_disabled", await disabled.Content.ReadAsStringAsync());
+        Assert.Single((await client.GetFromJsonAsync<JsonElement>("/api/tenant/stores")).GetProperty("data").EnumerateArray());
     }
     [Fact]
     public async Task CatalogFlowsThroughGatewayWithDownstreamTokenValidation()
@@ -432,6 +438,50 @@ public sealed class ExtractionTests : IAsyncLifetime
         Assert.True(process.ExitCode == 0, await stdout + await stderr);
         await bridge.StopAsync();
     }
+
+    [Fact]
+    public async Task IdentityIssuesStoreAudienceAndExtractedDirectoryUsesStoreApi()
+    {
+        var database = "PizzaERP_StoreExtractionTest_" + suffix;
+        await using (var c = new SqlConnection(Connection("master")))
+        { await c.OpenAsync(); await using var cmd = new SqlCommand($"CREATE DATABASE [{database}]", c); await cmd.ExecuteNonQueryAsync(); }
+        try
+        {
+            await PizzaERP.Store.Infrastructure.StoreDatabase.InitializeAsync(Connection(database), database);
+            using var store = new WebApplicationFactory<StoreService::Program>().WithWebHostBuilder(b => b.UseEnvironment("Development")
+                .ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+                { ["ConnectionStrings:Store"] = Connection(database), ["Authentication:Authority"] = "http://identity.localhost/", ["Authentication:AllowHttpDevelopment"] = "true" }))
+                .ConfigureServices(s => s.Configure<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>("Bearer", o => o.BackchannelHttpHandler = identity.Server.CreateHandler())));
+            using var client = store.CreateClient(new() { BaseAddress = new Uri("http://domino.localhost") });
+            var tokens = await LoginAsync(storeScope: true);
+            var bearer = tokens.GetProperty("access_token").GetString();
+            client.DefaultRequestHeaders.Authorization = new("Bearer", bearer);
+            var created = await client.PostAsJsonAsync("/api/stores", new PizzaERP.Store.Domain.StoreDefinition("OIDC", "OIDC branch", "UTC", [], ["delivery"]));
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var body = await created.Content.ReadFromJsonAsync<JsonElement>();
+            var id = body.GetProperty("data").GetProperty("storeNumber").GetInt32();
+            var http = new DefaultHttpContext(); http.Request.Host = new HostString("domino.localhost"); http.Request.Headers.Authorization = "Bearer " + bearer;
+            var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> { ["Store:DirectoryMode"] = "extracted" }).Build();
+            var adapter = new LegacyStoreDirectory(client, new HttpContextAccessor { HttpContext = http }, config);
+            Assert.Equal(id, Assert.Single(await adapter.ListAsync(default)).StoreId);
+            await adapter.ValidateAsync([id], default);
+            var invalid = await Assert.ThrowsAsync<SaasApiException>(() => adapter.ValidateAsync([id + 100], default));
+            Assert.Equal(400, invalid.Status);
+            var noDualWrite = await Assert.ThrowsAsync<SaasApiException>(() => adapter.CreateAsync(new { }, default));
+            Assert.Equal("use_store_api", noDualWrite.Code);
+            var oldScope = await LoginAsync();
+            client.DefaultRequestHeaders.Authorization = new("Bearer", oldScope.GetProperty("access_token").GetString());
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/stores")).StatusCode);
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var c = new SqlConnection(Connection("master")); await c.OpenAsync();
+            await using var cmd = new SqlCommand($"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]", c);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
     public async Task DisposeAsync()
     {
         catalog?.Dispose(); identity?.Dispose();

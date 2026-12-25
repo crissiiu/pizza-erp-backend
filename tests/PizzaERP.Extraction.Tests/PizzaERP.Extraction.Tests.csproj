@@ -7,6 +7,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
     <ProjectReference Include="../../src/Services/Identity/PizzaERP.Identity.Api/PizzaERP.Identity.Api.csproj" Aliases="global,IdentityService" />
     <ProjectReference Include="../../src/Services/Catalog/PizzaERP.Catalog.Api/PizzaERP.Catalog.Api.csproj" Aliases="global,CatalogService" />
+    <ProjectReference Include="../../src/Services/Store/PizzaERP.Store.Api/PizzaERP.Store.Api.csproj" Aliases="global,StoreService" />
     <ProjectReference Include="../../src/Gateways/PizzaERP.ApiGateway/PizzaERP.ApiGateway.csproj" />
     <ProjectReference Include="../../src/Modules/Presentation/PizzaERP.Web.ApiService/PizzaERP.Web.ApiService.csproj" Aliases="global,LegacyService" />
   </ItemGroup>

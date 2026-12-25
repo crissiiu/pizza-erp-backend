@@ -18,9 +18,9 @@ public sealed class SaasApiException(int status, string code, string message) : 
 }
 public static class SaasPermissions
 {
-    public static readonly string[] All = ["catalog.read", "catalog.write", "tenant.users", "tenant.stores", "tenant.config", "sample.read", "sample.write"];
+    public static readonly string[] All = ["catalog.read", "catalog.write", "tenant.users", "tenant.stores", "tenant.config", "sample.read", "sample.write", "store.read", "store.write"];
     public static string[] For(Membership member) => member.Role == "owner" ? All : member.Role == "reader"
-        ? ["catalog.read", "sample.read"] : JsonSerializer.Deserialize<string[]>(member.PermissionsJson) ?? [];
+        ? ["catalog.read", "sample.read", "store.read"] : JsonSerializer.Deserialize<string[]>(member.PermissionsJson) ?? [];
     public static string[] Features(Tenant tenant) => JsonSerializer.Deserialize<string[]>(tenant.FeaturesJson) ?? [];
 }
 public sealed class ResolvedTenant

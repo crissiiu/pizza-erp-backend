@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pizza.store.snapshot.v1",
+  "title": "StoreUpdated.v1 / StoreOpened.v1 / StoreClosed.v1 payload; owner Store",
+  "description": "Full snapshot. AggregateVersion equals store.version. Source verification may renew the same version only with identical state and a later verifiedAt. Envelope occurredAtUtc equals verifiedAt. Partition key tenantId:N:store.id:N. StoreNumber preserves Identity's legacy integer assignment; id is the new GUID.",
+  "type": "object",
+  "required": ["store", "verifiedAt"],
+  "properties": {
+    "verifiedAt": {"type":"string","format":"date-time"},
+    "store": {
+      "type":"object", "required":["id","tenantId","storeNumber","version","isOpen","definition"],
+      "properties": {
+        "id":{"type":"string","format":"uuid"}, "tenantId":{"type":"string","format":"uuid"},
+        "storeNumber":{"type":"integer","minimum":1}, "version":{"type":"integer","minimum":1}, "isOpen":{"type":"boolean"},
+        "definition": {
+          "type":"object", "required":["code","name","timeZoneId","hours","capabilities"],
+          "properties": {
+            "code":{"type":"string","minLength":1,"maxLength":40}, "name":{"type":"string","minLength":1,"maxLength":200},
+            "timeZoneId":{"type":"string","minLength":1},
+            "address":{"type":["string","null"],"maxLength":255}, "phone":{"type":["string","null"],"maxLength":20},
+            "hours":{"type":"array","maxItems":7,"items":{"type":"object","required":["day","opens","closes"],"properties":{"day":{"type":"integer","minimum":0,"maximum":6},"opens":{"type":"string","pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,7})?$"},"closes":{"type":"string","pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,7})?$"}}}},
+            "capabilities":{"type":"array","minItems":1,"maxItems":3,"uniqueItems":true,"items":{"enum":["delivery","carryout","dinein"]}}
+          }
+        }
+      }
+    }
+  }
+}

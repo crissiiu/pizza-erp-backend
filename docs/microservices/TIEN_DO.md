@@ -13,7 +13,7 @@ Người dùng đã chọn .NET 8, VNPay và chuẩn bị Compose/Kubernetes (ch
 | 05 Identity/BFF | Identity DB/runtime riêng; OpenIddict code/PKCE/refresh/JWKS + MFA; Redis BFF/openid-client; kiểm account disabled/membership/outage, bảo toàn Store legacy qua JWT adapter | Callback/certificate/domain và backfill accounts production phải cấu hình, đối chiếu rồi mới switch; sessions cũ yêu cầu đăng nhập lại |
 | 06 Catalog | Runtime/DB owner riêng, SP CRUD/tree/list/ETag, quote TTL/actor/tenant/version và giá server; atomic publication outbox; backfill count/digest + writer guard | Chưa chạy migration/backfill/cutover trên DB đang dùng. Dispatcher Catalog hoàn thiện Task 07 |
 | 07 Messaging | Outbox sequence/lease/ack; Catalog dispatcher theo tenant; bounded retry/version gate/parking; replay atomic + audit; contracts CI; SQL/Kafka và ACL tests | Xem [nghiệm thu Task 07](TASK_07_NGHIEM_THU.md). Chưa có managed schema registry, production TLS/HA và rebalance tải dài hạn; handler cần version guard |
-| 08 Store | Branch domain + tests tenant/timezone/open-close | Chưa có DB/API/hours/projection |
+| 08 Store | Store DB/API/JWT/ETag, giờ/timezone/capability; import giữ StoreNumber; atomic Outbox + source verification; Ordering durable projection/version/freshness/admission lock; lab/Postman | Xem [nghiệm thu Task 08](TASK_08_NGHIEM_THU.md). Chưa import/cutover DB đang dùng, frontend scope mới hoặc checkout thật Task 10 |
 | 09 Inventory | Domain + SQL receipts/reserve/commit/release/expire + outbox, concurrency tests | Chưa có recipe projection, API/consumer, ledger đầy đủ, expiry scheduler |
 | 10 Ordering | Order snapshot và Saga domain, cả immediate VNPay/authorize-capture flow có tests | Chưa có DB/timer bền vững, checkout API, quote integration, Kafka handlers và voucher/COD đầy đủ |
 | 11 Payment | VNPay PAY URL, signature/IPN/query adapter; SQL idempotent store + outbox; JWT protected API, worker dispatcher | Chưa có merchant sandbox/IPN registration, refund adapter, reconcile scheduler, nối Ordering, E2E sandbox |
@@ -26,6 +26,17 @@ Người dùng đã chọn .NET 8, VNPay và chuẩn bị Compose/Kubernetes (ch
 | 18 Deployment | Kustomize gateway render thành công; payment manifest opt-in; secret references/probes/limits, runbook | Chưa có cluster; chưa apply/deploy. Chưa có full manifests, ingress/TLS/network isolation, DB/Kafka HA, backup/restore và data cutover |
 
 ## Bằng chứng kiểm tra
+
+Ngày 25/12 — Task 08, local:
+
+- Store suite cuối **13/13 đạt, 0 skip**: HTTP/JWT/tenant/store scope, ETag race, invalid input, SQL rollback+Outbox, import giữ StoreNumber, timezone/overnight, duplicate/old/conflicting projection, freshness, local close/admission lock, gateway opt-in giữ Host/ETag và Kafka durable consumer/parking thật.
+- Snapshot chỉ gồm các file đã stage chạy Store **13/13 đạt** sau thay đổi cuối; không phụ thuộc test source bị ignore trên máy. Import giữ Address/Phone; input thiếu day/giờ hoặc isOpen bị từ chối.
+- Identity → Store qua OIDC code/PKCE/JWKS thật và legacy writer guard: **2/2 đạt** sau thay đổi cuối.
+- Regression toàn solution trước khi thêm test gateway Store: **90 đạt, 2 skip, 92 tổng**. Hai opt-in chưa bật: service SQL logins và frontend/BFF+Redis. Sau thay đổi gateway, Store suite 13/13 được chạy lại; không cộng gộp thành một lượt full-suite mới.
+- Build toàn solution: 0 warnings/0 errors. Architecture và schema compatibility với nhánh Task 07 đạt.
+- Docker Store/Ordering build đạt sau khi thêm Kafka building block vào context. Store chạy non-root UID 1654, read-only root, runtime 8.0.34: live 200, thiếu DB trả readiness 503; container smoke đã xóa.
+- Lab process/HTTP thật: create 201, cross-tenant 404, stale ETag 412; Outbox → Kafka → Ordering SQL, replay open cũ không mở lại v3 đã đóng; API dừng vẫn đọc projection v4 còn mới; đợi hơn 60 giây thật trả store_projection_stale. Không sửa timestamp DB để giả lập. Process/topic/group/DB lab đã dọn.
+- Xem [hướng dẫn tự nghiệm thu Task 08](TASK_08_NGHIEM_THU.md) và Postman collection đi kèm. Chưa migrate/backfill/cutover DB nghiệp vụ, chạy frontend scope mới, checkout thật Task 10 hoặc deploy production.
 
 Ngày 25/12 — Task 07, local:
 
