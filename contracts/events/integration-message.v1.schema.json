@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pizza.integration-message.v1",
+  "type": "object",
+  "required": ["messageId","type","schemaVersion","tenantId","aggregateId","aggregateVersion","correlationId","occurredAtUtc","payload"],
+  "properties": {
+    "messageId":{"type":"string","format":"uuid"}, "type":{"type":"string","minLength":1},
+    "schemaVersion":{"const":1}, "tenantId":{"type":"string","format":"uuid"},
+    "aggregateId":{"type":"string","format":"uuid"}, "aggregateVersion":{"type":"integer","minimum":1},
+    "correlationId":{"type":"string","format":"uuid"}, "causationId":{"type":["string","null"]},
+    "occurredAtUtc":{"type":"string","format":"date-time"}, "traceParent":{"type":["string","null"]},
+    "payload":{"type":"object"}
+  },
+  "additionalProperties":true
+}

@@ -1,0 +1,6 @@
+<Solution>
+ <Project Path="PizzaERP.Identity.Domain/PizzaERP.Identity.Domain.csproj" />
+ <Project Path="PizzaERP.Identity.Application/PizzaERP.Identity.Application.csproj" />
+ <Project Path="PizzaERP.Identity.Infrastructure/PizzaERP.Identity.Infrastructure.csproj" />
+ <Project Path="PizzaERP.Identity.Api/PizzaERP.Identity.Api.csproj" />
+</Solution>

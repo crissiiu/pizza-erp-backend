@@ -9,3 +9,12 @@
 **/.env
 docs/*
 **/tests/*
+**/.agents/*
+**/.github/*
+**/ECC/*
+
+tests/**/bin/
+tests/**/obj/
+tests/**/TestResults/
+tests/**/*.user
+tests/**/*.suo

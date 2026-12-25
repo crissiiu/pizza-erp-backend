@@ -6,6 +6,7 @@ using PizzaERP.Modules.Sales.Infrastructure;
 using PizzaERP.Modules.Identity.Infrastructure.Saas;
 using PizzaERP.Web.ApiService.Saas;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -39,6 +40,7 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddPizzaErpSqlServer();
 builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddLegacyTokens(builder.Configuration, builder.Environment);
 builder.Services.AddCatalogModule(builder.Configuration);
 builder.Services.AddSalesModule(builder.Configuration);
 builder.Services.AddInventoryModule(builder.Configuration);
@@ -70,14 +72,30 @@ app.Use(async (http, next) =>
     if (!lease.IsAcquired) { http.Response.Headers.RetryAfter = "60"; await Results.Problem(statusCode: 429, title: "rate_limited").ExecuteAsync(http); return; }
     await next(http);
 });
-app.UseMiddleware<TenantResolutionMiddleware>();
+app.Use(async (http, next) =>
+{
+    if (!string.IsNullOrEmpty(app.Configuration["Authentication:Authority"]) && http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+    {
+        var result = await http.AuthenticateAsync("Bearer");
+        if (!result.Succeeded) { http.Response.StatusCode = 401; return; }
+        http.User = result.Principal!; await next(http); return;
+    }
+    await new TenantResolutionMiddleware(_ => next(http)).InvokeAsync(http, http.RequestServices.GetRequiredService<SaasDbContext>(),
+        http.RequestServices.GetRequiredService<ResolvedTenant>(), http.RequestServices.GetRequiredService<TenantContext>(), app.Configuration);
+});
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.Use(async (http, next) =>
 {
+    if (!app.Configuration.GetValue("Catalog:WriterEnabled", true) && http.Request.Path.StartsWithSegments("/api/catalog") && http.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
+    { await Results.Problem(statusCode: 409, title: "catalog_writer_disabled").ExecuteAsync(http); return; }
+    await next(http);
+});
+app.Use(async (http, next) =>
+{
     http.Response.Headers.CacheControl = "no-store";
-    if (http.Request.Path.StartsWithSegments("/api") && http.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
+    if (http.Request.Path.StartsWithSegments("/api") && http.Request.Method is not ("GET" or "HEAD" or "OPTIONS") && http.User.Identity?.AuthenticationType != "Bearer")
     {
         try { await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http); }
         catch (AntiforgeryValidationException) { await Results.Problem(statusCode: 400, title: "csrf_invalid", detail: "Fetch /api/auth/csrf and send X-CSRF-TOKEN.").ExecuteAsync(http); return; }

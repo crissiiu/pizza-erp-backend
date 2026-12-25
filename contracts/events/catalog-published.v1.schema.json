@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pizza.catalog.publications.v1",
+  "title": "Catalog publication payloads (owner: Catalog)",
+  "oneOf": [
+    { "type": "object", "required": ["productId", "productCode", "productName", "categoryId", "productVersion", "isActive", "isDeleted"], "properties": { "productId": {"type":"integer","minimum":1}, "productCode":{"type":"string"}, "productName":{"type":"string"}, "categoryId":{"type":"integer"}, "productVersion":{"type":"string"}, "isActive":{"type":"boolean"}, "isDeleted":{"type":"boolean"} } },
+    { "type": "object", "required": ["productId", "variantId", "unitPrice", "currency", "isActive", "isDeleted"], "properties": { "productId":{"type":"integer"}, "variantId":{"type":"integer"}, "unitPrice":{"type":"number","minimum":0}, "currency":{"const":"VND"}, "isActive":{"type":"boolean"}, "isDeleted":{"type":"boolean"} } },
+    { "type": "object", "required": ["productId", "variantId", "recipeVersion", "isDeleted", "ingredients"], "properties": { "productId":{"type":"integer"}, "variantId":{"type":"integer"}, "recipeVersion":{"type":"string"}, "isDeleted":{"type":"boolean"}, "ingredients":{"type":"array","items":{"type":"object","required":["ingredientId","quantity","unit"],"properties":{"ingredientId":{"type":"integer","minimum":1},"quantity":{"type":"number","exclusiveMinimum":0},"unit":{"type":"string"}}}} } }
+  ]
+}

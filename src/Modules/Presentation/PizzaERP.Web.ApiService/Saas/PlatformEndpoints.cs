@@ -126,13 +126,15 @@ public static class PlatformEndpoints
         }).RequireAuthorization("tenant.users");
         tenantApi.MapGet("/stores", async (HttpContext http, ResolvedTenant resolved, SaasDbContext db, ISqlConnectionFactory sql) =>
         {
-            var member = await db.Memberships.SingleAsync(x => x.TenantId == resolved.Tenant!.Id && x.UserId == UserId(http));
-            var allowed = JsonSerializer.Deserialize<int[]>(member.StoreIdsJson) ?? [];
+            var oidc = http.User.Identity?.AuthenticationType == "Bearer";
+            var member = oidc ? null : await db.Memberships.SingleAsync(x => x.TenantId == resolved.Tenant!.Id && x.UserId == UserId(http));
+            var allowed = oidc ? http.User.FindAll("store").Select(c => int.Parse(c.Value)).ToArray() : JsonSerializer.Deserialize<int[]>(member!.StoreIdsJson) ?? [];
+            var allStores = oidc ? http.User.HasClaim("all_stores", "true") : member!.AllStores;
             await using var connection = await sql.OpenConnectionAsync(http.RequestAborted);
             await using var command = connection.CreateCommand(); command.CommandText = "SELECT StoreId, StoreCode, StoreName FROM Auth.Stores WHERE IsActive=1";
             await using var reader = await command.ExecuteReaderAsync(http.RequestAborted);
             var result = new List<object>();
-            while (await reader.ReadAsync(http.RequestAborted)) if (member.AllStores || allowed.Contains(reader.GetInt32(0))) result.Add(new { storeId = reader.GetInt32(0), storeCode = reader.GetString(1), storeName = reader.GetString(2) });
+            while (await reader.ReadAsync(http.RequestAborted)) if (allStores || allowed.Contains(reader.GetInt32(0))) result.Add(new { storeId = reader.GetInt32(0), storeCode = reader.GetString(1), storeName = reader.GetString(2) });
             return Data(result);
         }).RequireAuthorization("catalog.read");
         tenantApi.MapPost("/stores", async (StoreInput input, HttpContext http, ISqlConnectionFactory sql, ResolvedTenant resolved, SaasDbContext db) =>
