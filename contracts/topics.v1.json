@@ -24,6 +24,8 @@
     "events",
     "commands"
   ],
+  "storeTypes": ["StoreUpdated.v1", "StoreOpened.v1", "StoreClosed.v1"],
+  "storePayloadSchema": "events/store-snapshot.v1.schema.json",
   "catalogTypes": [
     "ProductPublished.v1",
     "PriceChanged.v1",

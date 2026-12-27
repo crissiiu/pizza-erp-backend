@@ -171,6 +171,7 @@ public static class OidcEndpoints
         if (granted.Contains(Scopes.OpenId) || granted.Contains("identity")) resources.Add("pizza-identity");
         if (session.TenantId.HasValue && granted.Contains("identity")) resources.Add("pizza-legacy");
         if (session.TenantId.HasValue && granted.Contains("catalog")) resources.Add("pizza-catalog");
+        if (session.TenantId.HasValue && granted.Contains("store")) resources.Add("pizza-store");
         principal.SetResources(resources);
         foreach (var claim in identity.Claims) claim.SetDestinations(Destinations.AccessToken);
         return Results.SignIn(principal, authenticationScheme: Scheme);

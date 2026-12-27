@@ -18,11 +18,18 @@ public partial class Program
             o.Authority = builder.Configuration["Authentication:Authority"];
             o.MapInboundClaims = false;
             o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
-            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog"];
+            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store"];
             o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(15);
         });
-        builder.Services.AddAuthorization(o => o.AddPolicy("catalog", p => p.RequireAuthenticatedUser().RequireClaim("permission", "catalog.read")
-            .RequireAssertion(c => c.User.HasClaim("tenant_host", ((HttpContext)c.Resource!).Request.Host.Host.ToLowerInvariant()))));
+        builder.Services.AddAuthorization(o =>
+        {
+            o.AddPolicy("catalog", p => p.RequireAuthenticatedUser().RequireClaim("permission", "catalog.read")
+                .RequireAssertion(c => c.User.HasClaim("tenant_host", ((HttpContext)c.Resource!).Request.Host.Host.ToLowerInvariant())));
+            o.AddPolicy("store", p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+                c.User.FindAll("scope").SelectMany(s => s.Value.Split(' ')).Contains("store")
+                && c.User.HasClaim("tenant_host", ((HttpContext)c.Resource!).Request.Host.Host.ToLowerInvariant())
+                && c.User.FindAll("permission").Any(s => s.Value is "store.read" or "store.write" or "tenant.stores")));
+        });
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -32,6 +39,24 @@ public partial class Program
                 { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
         });
         var app = builder.Build();
+        if (builder.Configuration.GetValue<bool>("Gateway:StoreExtracted"))
+        {
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:store:ClusterId"] = "store",
+                ["ReverseProxy:Routes:store:Order"] = "-20",
+                ["ReverseProxy:Routes:store:Match:Path"] = "/api/stores/{**rest}",
+                ["ReverseProxy:Routes:store:AuthorizationPolicy"] = "store",
+                ["ReverseProxy:Routes:store:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                ["ReverseProxy:Routes:legacy-stores:ClusterId"] = "identity",
+                ["ReverseProxy:Routes:legacy-stores:Order"] = "-10",
+                ["ReverseProxy:Routes:legacy-stores:Match:Path"] = "/api/tenant/stores/{**rest}",
+                ["ReverseProxy:Routes:legacy-stores:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                ["ReverseProxy:Clusters:store:HttpRequest:ActivityTimeout"] = "00:00:10",
+                ["ReverseProxy:Clusters:store:Destinations:primary:Address"] = builder.Configuration["Gateway:StoreAddress"] ?? "http://localhost:5393/",
+                ["ReverseProxy:Clusters:identity:Destinations:primary:Address"] = builder.Configuration["Gateway:IdentityAddress"] ?? builder.Configuration["ReverseProxy:Clusters:identity:Destinations:primary:Address"] ?? "http://localhost:5391/"
+            });
+        }
         app.UseExceptionHandler();
         app.UseAuthentication();
         app.UseAuthorization();
