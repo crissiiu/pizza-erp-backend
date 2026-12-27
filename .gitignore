@@ -18,3 +18,6 @@ tests/**/obj/
 tests/**/TestResults/
 tests/**/*.user
 tests/**/*.suo
+
+# Store verification lab stays local.
+tools/PizzaERP.Store.Lab/
