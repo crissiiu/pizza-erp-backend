@@ -10,4 +10,5 @@
   <ItemGroup>
     <ProjectReference Include="../../../BuildingBlocks/PizzaERP.Messaging.Kafka/PizzaERP.Messaging.Kafka.csproj" />
   </ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../Database/001_Inventory.sql" LogicalName="Inventory.Schema" /></ItemGroup>
 </Project>

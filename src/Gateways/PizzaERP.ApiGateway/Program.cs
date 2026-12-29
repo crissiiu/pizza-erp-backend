@@ -18,7 +18,7 @@ public partial class Program
             o.Authority = builder.Configuration["Authentication:Authority"];
             o.MapInboundClaims = false;
             o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
-            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store"];
+            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory"];
             o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(15);
         });
         builder.Services.AddAuthorization(o =>
@@ -30,6 +30,10 @@ public partial class Program
                 && c.User.HasClaim("tenant_host", ((HttpContext)c.Resource!).Request.Host.Host.ToLowerInvariant())
                 && c.User.FindAll("permission").Any(s => s.Value is "store.read" or "store.write" or "tenant.stores")));
         });
+        builder.Services.AddAuthorization(o => o.AddPolicy("inventory", p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+            c.User.FindAll("scope").SelectMany(s => s.Value.Split(' ')).Contains("inventory")
+            && c.User.HasClaim("tenant_host", ((HttpContext)c.Resource!).Request.Host.Host.ToLowerInvariant())
+            && c.User.FindAll("permission").Any(s => s.Value is "inventory.read" or "inventory.write"))));
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -57,6 +61,19 @@ public partial class Program
                 ["ReverseProxy:Clusters:identity:Destinations:primary:Address"] = builder.Configuration["Gateway:IdentityAddress"] ?? builder.Configuration["ReverseProxy:Clusters:identity:Destinations:primary:Address"] ?? "http://localhost:5391/"
             });
         }
+        if (builder.Configuration.GetValue<bool>("Gateway:InventoryExtracted"))
+        {
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?>
+            {
+                ["ReverseProxy:Routes:inventory:ClusterId"] = "inventory",
+                ["ReverseProxy:Routes:inventory:Order"] = "-20",
+                ["ReverseProxy:Routes:inventory:Match:Path"] = "/api/inventory/{**rest}",
+                ["ReverseProxy:Routes:inventory:AuthorizationPolicy"] = "inventory",
+                ["ReverseProxy:Routes:inventory:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                ["ReverseProxy:Clusters:inventory:HttpRequest:ActivityTimeout"] = "00:00:10",
+                ["ReverseProxy:Clusters:inventory:Destinations:primary:Address"] = builder.Configuration["Gateway:InventoryAddress"] ?? "http://localhost:5394/"
+            });
+        }
         app.UseExceptionHandler();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -64,7 +81,8 @@ public partial class Program
         // Auth and CSRF remain in the legacy API during this migration step.
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments("/api/internal") || context.Request.Path.StartsWithSegments("/api/dev"))
+            if ((context.Request.Path.StartsWithSegments("/api/inventory") && context.Request.Path.Value!.Split('/').Contains("reservations", StringComparer.OrdinalIgnoreCase) && !HttpMethods.IsGet(context.Request.Method))
+                || context.Request.Path.StartsWithSegments("/api/internal") || context.Request.Path.StartsWithSegments("/api/dev"))
             { context.Response.StatusCode = 404; return; }
             foreach (var header in new[] { "X-User", "X-User-Id", "X-Tenant", "X-Tenant-Id",
                 "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Prefix", "Forwarded" })

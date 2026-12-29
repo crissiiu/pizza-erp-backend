@@ -7,7 +7,7 @@
 .local/
 **/appsettings.Local.json
 **/.env
-docs/*
+**/docs/*
 **/tests/*
 **/.agents/*
 **/.github/*
