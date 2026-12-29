@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Inventory command payload v1",
+  "type": "object",
+  "required": [
+    "commandId",
+    "storeId",
+    "orderId"
+  ],
+  "properties": {
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "expiresAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "lines": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "variantId",
+          "recipeVersion",
+          "quantity"
+        ],
+        "properties": {
+          "variantId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recipeVersion": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          }
+        }
+      }
+    }
+  },
+  "$id": "https://pizzaerp.local/contracts/inventory-command.v1.schema.json"
+}

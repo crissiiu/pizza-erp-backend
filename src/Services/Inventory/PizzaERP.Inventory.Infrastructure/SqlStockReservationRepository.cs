@@ -1,77 +1,132 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using PizzaERP.Inventory.Application;
 using PizzaERP.Messaging.Kafka;
 namespace PizzaERP.Inventory.Infrastructure;
-public sealed class SqlStockReservationRepository(MessageStore messages):IStockReservationRepository
+
+public sealed partial class SqlStockReservationRepository(MessageStore messages) : IStockReservationRepository
 {
- public async Task InitializeAsync(CancellationToken token=default)
- {
-  await messages.InitializeAsync(token);await using var c=await messages.OpenAsync(token);await using var cmd=c.CreateCommand();cmd.CommandText="""
-   IF SCHEMA_ID('Inventory') IS NULL EXEC('CREATE SCHEMA Inventory');
-   IF OBJECT_ID('Inventory.Stock') IS NULL CREATE TABLE Inventory.Stock(TenantId uniqueidentifier NOT NULL,StoreId uniqueidentifier NOT NULL,IngredientId uniqueidentifier NOT NULL,OnHand decimal(18,4) NOT NULL,Reserved decimal(18,4) NOT NULL DEFAULT 0,PRIMARY KEY(TenantId,StoreId,IngredientId),CHECK(OnHand>=Reserved AND Reserved>=0));
-   IF OBJECT_ID('Inventory.Receipts') IS NULL CREATE TABLE Inventory.Receipts(TenantId uniqueidentifier NOT NULL,ReceiptId uniqueidentifier NOT NULL,StoreId uniqueidentifier NOT NULL,IngredientId uniqueidentifier NOT NULL,Quantity decimal(18,4) NOT NULL,PRIMARY KEY(TenantId,ReceiptId));
-   IF OBJECT_ID('Inventory.Reservations') IS NULL CREATE TABLE Inventory.Reservations(TenantId uniqueidentifier NOT NULL,OrderId uniqueidentifier NOT NULL,StoreId uniqueidentifier NOT NULL,ExpiresAt datetimeoffset NOT NULL,Status nvarchar(20) NOT NULL,Items nvarchar(max) NOT NULL,PRIMARY KEY(TenantId,OrderId));
-   """;await cmd.ExecuteNonQueryAsync(token);
- }
- public async Task ReceiveAsync(Guid tenantId,Guid storeId,Guid ingredientId,Guid receiptId,decimal quantity,CancellationToken token)
- {
-  if(new[]{tenantId,storeId,ingredientId,receiptId}.Any(x=>x==Guid.Empty)||quantity<=0 || decimal.Round(quantity,4)!=quantity)throw new ArgumentException("Invalid receipt.");
-  await using var c=await messages.OpenAsync(token);await using var tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable,token);
-  await using(var check=new SqlCommand("SELECT StoreId,IngredientId,Quantity FROM Inventory.Receipts WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND ReceiptId=@r",c,tx))
-  {
-   check.Parameters.AddWithValue("@t",tenantId);check.Parameters.AddWithValue("@r",receiptId);await using var reader=await check.ExecuteReaderAsync(token);
-   if(await reader.ReadAsync(token)){if(reader.GetGuid(0)!=storeId || reader.GetGuid(1)!=ingredientId || reader.GetDecimal(2)!=quantity)throw new InvalidOperationException("Conflicting receipt.");await reader.DisposeAsync();await tx.CommitAsync(token);return;}
-  }
-  await using(var cmd=new SqlCommand("""
-    UPDATE Inventory.Stock WITH(UPDLOCK,HOLDLOCK) SET OnHand=OnHand+@q WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i;
-    IF @@ROWCOUNT=0 INSERT Inventory.Stock VALUES(@t,@s,@i,@q,0);
-    INSERT Inventory.Receipts VALUES(@t,@r,@s,@i,@q);
-    """,c,tx)){Add(cmd,tenantId,storeId,ingredientId);cmd.Parameters.AddWithValue("@r",receiptId);cmd.Parameters.AddWithValue("@q",quantity);await cmd.ExecuteNonQueryAsync(token);}
-  await tx.CommitAsync(token);
- }
- public async Task<bool> ReserveAsync(ReservationRequest request,CancellationToken token)
- {
-  if(new[]{request.TenantId,request.StoreId,request.OrderId}.Any(x=>x==Guid.Empty) || request.Items.Count is <1 or >100 || request.Items.Any(x=>x.IngredientId==Guid.Empty || x.Quantity<=0 || decimal.Round(x.Quantity,4)!=x.Quantity))throw new ArgumentException("Invalid reservation.");
-  var items=request.Items.GroupBy(x=>x.IngredientId).Select(x=>new IngredientQuantity(x.Key,x.Sum(q=>q.Quantity))).OrderBy(x=>x.IngredientId).ToArray();
-  var json=JsonSerializer.Serialize(items,IntegrationMessage.Json);
-  await using var c=await messages.OpenAsync(token);await using var tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable,token);
-  await using(var check=new SqlCommand("SELECT StoreId,Items,Status FROM Inventory.Reservations WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND OrderId=@o",c,tx))
-  {
-   check.Parameters.AddWithValue("@t",request.TenantId);check.Parameters.AddWithValue("@o",request.OrderId);await using var r=await check.ExecuteReaderAsync(token);
-   if(await r.ReadAsync(token)){if(r.GetGuid(0)!=request.StoreId || r.GetString(1)!=json)throw new InvalidOperationException("Conflicting reservation.");var accepted=r.GetString(2) is "Held" or "Committed";await r.DisposeAsync();await tx.CommitAsync(token);return accepted;}
-  }
-  var enough=request.ExpiresAt>DateTimeOffset.UtcNow;
-  foreach(var item in items)
-  {
-   await using var cmd=new SqlCommand("SELECT OnHand-Reserved FROM Inventory.Stock WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",c,tx);Add(cmd,request.TenantId,request.StoreId,item.IngredientId);
-   var available=await cmd.ExecuteScalarAsync(token);if(available is not decimal quantity || quantity<item.Quantity)enough=false;
-  }
-  if(enough)foreach(var item in items){await using var cmd=new SqlCommand("UPDATE Inventory.Stock SET Reserved=Reserved+@q WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",c,tx);Add(cmd,request.TenantId,request.StoreId,item.IngredientId);cmd.Parameters.AddWithValue("@q",item.Quantity);await cmd.ExecuteNonQueryAsync(token);}
-  await using(var cmd=new SqlCommand("INSERT Inventory.Reservations VALUES(@t,@o,@s,@expires,@state,@items)",c,tx))
-  {cmd.Parameters.AddWithValue("@t",request.TenantId);cmd.Parameters.AddWithValue("@o",request.OrderId);cmd.Parameters.AddWithValue("@s",request.StoreId);cmd.Parameters.AddWithValue("@expires",request.ExpiresAt);cmd.Parameters.AddWithValue("@state",enough?"Held":"Rejected");cmd.Parameters.AddWithValue("@items",json);await cmd.ExecuteNonQueryAsync(token);}
-  await MessageStore.EnqueueAsync(c,tx,"pizza.inventory.events.v1",IntegrationMessage.Create(enough?"InventoryReserved":"InventoryRejected",request.TenantId,request.OrderId,1,new{request.StoreId,request.ExpiresAt}),token);
-  await tx.CommitAsync(token);return enough;
- }
- public Task<bool> CommitAsync(Guid tenantId,Guid orderId,DateTimeOffset now,CancellationToken token)=>TransitionAsync(tenantId,orderId,"Committed",now,token);
- public Task<bool> ReleaseAsync(Guid tenantId,Guid orderId,CancellationToken token)=>TransitionAsync(tenantId,orderId,"Released",DateTimeOffset.UtcNow,token);
- public Task<bool> ExpireAsync(Guid tenantId,Guid orderId,DateTimeOffset now,CancellationToken token)=>TransitionAsync(tenantId,orderId,"Expired",now,token);
- private async Task<bool> TransitionAsync(Guid tenant,Guid order,string state,DateTimeOffset now,CancellationToken token)
- {
-  await using var c=await messages.OpenAsync(token);await using var tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable,token);
-  Guid store;DateTimeOffset expiry;string current,json;
-  await using(var check=new SqlCommand("SELECT StoreId,ExpiresAt,Status,Items FROM Inventory.Reservations WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND OrderId=@o",c,tx))
-  {check.Parameters.AddWithValue("@t",tenant);check.Parameters.AddWithValue("@o",order);await using var r=await check.ExecuteReaderAsync(token);if(!await r.ReadAsync(token)){await r.DisposeAsync();await tx.CommitAsync(token);return false;}store=r.GetGuid(0);expiry=r.GetFieldValue<DateTimeOffset>(1);current=r.GetString(2);json=r.GetString(3);}
-  if(current==state){await tx.CommitAsync(token);return false;}
-  if(current!="Held")throw new InvalidOperationException("Cannot change a completed reservation.");
-  if(state=="Committed" && now>=expiry)throw new InvalidOperationException("Reservation expired.");
-  if(state=="Expired" && now<expiry){await tx.CommitAsync(token);return false;}
-  var items=JsonSerializer.Deserialize<IngredientQuantity[]>(json,IntegrationMessage.Json)!;
-  foreach(var item in items.OrderBy(x=>x.IngredientId))
-  {await using var cmd=new SqlCommand("UPDATE Inventory.Stock SET Reserved=Reserved-@q,OnHand=OnHand-@consume WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",c,tx);Add(cmd,tenant,store,item.IngredientId);cmd.Parameters.AddWithValue("@q",item.Quantity);cmd.Parameters.AddWithValue("@consume",state=="Committed"?item.Quantity:0);await cmd.ExecuteNonQueryAsync(token);}
-  await using(var cmd=new SqlCommand("UPDATE Inventory.Reservations SET Status=@state WHERE TenantId=@t AND OrderId=@o",c,tx)){cmd.Parameters.AddWithValue("@t",tenant);cmd.Parameters.AddWithValue("@o",order);cmd.Parameters.AddWithValue("@state",state);await cmd.ExecuteNonQueryAsync(token);}
-  await MessageStore.EnqueueAsync(c,tx,"pizza.inventory.events.v1",IntegrationMessage.Create("Inventory"+state,tenant,order,2,new{storeId=store}),token);await tx.CommitAsync(token);return true;
- }
- private static void Add(SqlCommand cmd,Guid tenant,Guid store,Guid ingredient){cmd.Parameters.AddWithValue("@t",tenant);cmd.Parameters.AddWithValue("@s",store);cmd.Parameters.AddWithValue("@i",ingredient);}
+    public const string EventTopic = "pizza.inventory.events.v1";
+    public async Task InitializeAsync(CancellationToken token = default)
+    {
+        await using var c = await messages.OpenAsync(token);
+        // Kept only for existing isolated test fixtures. Runtime uses the explicit CLI migrator.
+        if (!c.Database.StartsWith("PizzaERP_StockTest_", StringComparison.Ordinal) && !c.Database.StartsWith("PizzaERP_InventoryTest_", StringComparison.Ordinal)) throw new InvalidOperationException("Use explicit Inventory migrator.");
+        await messages.InitializeAsync(token);
+        await InventoryDatabase.ApplyAsync(c,token);
+    }
+    internal static string Json<T>(T value) => JsonSerializer.Serialize(value, IntegrationMessage.Json);
+    internal static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json(value))));
+    internal static SqlCommand Command(SqlConnection c, SqlTransaction? tx, string sql, params (string Name, object? Value)[] parameters)
+    {
+        var cmd = new SqlCommand(sql, c, tx);
+        foreach (var (name, value) in parameters) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return cmd;
+    }
+    private async Task<T> Run<T>(Func<SqlConnection, SqlTransaction, Task<T>> action, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await using var c = await messages.OpenAsync(token);
+                await using var tx = (SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable, token);
+                var result = await action(c, tx); await tx.CommitAsync(token); return result;
+            }
+            catch (SqlException e) when (e.Number == 1205 && attempt < 3) { await Task.Delay(30 * (attempt + 1), token); }
+        }
+    }
+    internal static async Task Ledger(SqlConnection c, SqlTransaction tx, Guid tenant, Guid store, Guid ingredient, Guid reference, string kind, decimal onHand, decimal reserved, CancellationToken token)
+    {
+        await using var cmd = Command(c, tx, "INSERT Inventory.Ledger(TenantId,StoreId,IngredientId,ReferenceId,Kind,OnHandDelta,ReservedDelta) VALUES(@t,@s,@i,@r,@k,@o,@q)", ("@t",tenant),("@s",store),("@i",ingredient),("@r",reference),("@k",kind),("@o",onHand),("@q",reserved));
+        await cmd.ExecuteNonQueryAsync(token);
+    }
+    public async Task ReceiveAsync(Guid tenantId, Guid storeId, Guid ingredientId, Guid receiptId, decimal quantity, CancellationToken token)
+        => await Run(async (c, tx) => { await Receive(c, tx, tenantId, storeId, ingredientId, receiptId, quantity, token); return true; }, token);
+    internal static async Task Receive(SqlConnection c, SqlTransaction tx, Guid tenant, Guid store, Guid ingredient, Guid receipt, decimal quantity, CancellationToken token)
+    {
+        if (new[] {tenant,store,ingredient,receipt}.Any(x => x == Guid.Empty) || quantity <= 0 || quantity > IngredientUnits.Maximum || decimal.Round(quantity,4) != quantity) throw new ArgumentException("Invalid receipt.");
+        await using (var check = Command(c, tx, "SELECT StoreId,IngredientId,Quantity FROM Inventory.Receipts WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND ReceiptId=@r",("@t",tenant),("@r",receipt)))
+        {
+            await using var r = await check.ExecuteReaderAsync(token);
+            if (await r.ReadAsync(token))
+            {
+                if (r.GetGuid(0) != store || r.GetGuid(1) != ingredient || r.GetDecimal(2) != quantity) throw new InventoryFault(409,"receipt_conflict");
+                return;
+            }
+        }
+        await using(var balance=Command(c,tx,"SELECT OnHand FROM Inventory.Stock WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",("@t",tenant),("@s",store),("@i",ingredient)))
+            if(await balance.ExecuteScalarAsync(token) is decimal onHand && onHand+quantity>IngredientUnits.Maximum)throw new ArgumentException("Stock balance exceeds precision.");
+        await using (var cmd = Command(c, tx, "UPDATE Inventory.Stock WITH(UPDLOCK,HOLDLOCK) SET OnHand=OnHand+@q WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i; IF @@ROWCOUNT=0 INSERT Inventory.Stock VALUES(@t,@s,@i,@q,0); INSERT Inventory.Receipts VALUES(@t,@r,@s,@i,@q);",("@t",tenant),("@s",store),("@i",ingredient),("@r",receipt),("@q",quantity))) await cmd.ExecuteNonQueryAsync(token);
+        await Ledger(c, tx, tenant, store, ingredient, receipt, "Received", quantity, 0, token);
+        await MessageStore.EnqueueAsync(c, tx, EventTopic, IntegrationMessage.Create("InventoryReceived.v1", tenant, receipt, 1, new {storeId=store,ingredientId=ingredient,quantity}), token);
+    }
+    public Task<bool> ReserveAsync(ReservationRequest request, CancellationToken token) => Run((c,tx) => Reserve(c,tx,request,Hash(request with { Items = request.Items.OrderBy(i=>i.IngredientId).ToArray() }),null,null,token),token);
+    internal static async Task<bool> Reserve(SqlConnection c, SqlTransaction tx, ReservationRequest request, string fingerprint, string? rejection, IntegrationMessage? source, CancellationToken token)
+    {
+        if (new[] {request.TenantId,request.StoreId,request.OrderId}.Any(x=>x==Guid.Empty) || request.Items.Count>1000 || (request.Items.Count==0 && rejection is null) || request.Items.Any(x=>x.IngredientId==Guid.Empty || x.Quantity<=0 || x.Quantity>IngredientUnits.Maximum || decimal.Round(x.Quantity,4)!=x.Quantity)) throw new ArgumentException("Invalid reservation.");
+        await using (var check = Command(c,tx,"SELECT Fingerprint,Status FROM Inventory.Reservations WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND OrderId=@o",("@t",request.TenantId),("@o",request.OrderId)))
+        {
+            await using var r=await check.ExecuteReaderAsync(token);
+            if(await r.ReadAsync(token))
+            {
+                if(r.IsDBNull(0) || r.GetString(0)!=fingerprint) throw new InventoryFault(409,"reservation_conflict");
+                return r.GetString(1) is "Held" or "Committed";
+            }
+        }
+        var items=request.Items.GroupBy(x=>x.IngredientId).Select(x=>new IngredientQuantity(x.Key,x.Sum(q=>q.Quantity))).OrderBy(x=>x.IngredientId).ToArray();
+        if(items.Any(x=>x.Quantity>IngredientUnits.Maximum))throw new ArgumentException("Quantity overflow.");
+        var now=await DatabaseNow(c,tx,token);
+        if(request.ExpiresAt<=now) rejection="reservation_expired";
+        if(request.ExpiresAt>now.AddMinutes(30)) throw new ArgumentException("Maximum reservation TTL is 30 minutes.");
+        if(rejection is null) foreach(var item in items)
+        {
+            await using var cmd=Command(c,tx,"SELECT OnHand-Reserved FROM Inventory.Stock WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",("@t",request.TenantId),("@s",request.StoreId),("@i",item.IngredientId));
+            if(await cmd.ExecuteScalarAsync(token) is not decimal available || available<item.Quantity) rejection="insufficient_stock";
+        }
+        if(rejection is null) foreach(var item in items)
+        {
+            await using var cmd=Command(c,tx,"UPDATE Inventory.Stock SET Reserved=Reserved+@q WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",("@t",request.TenantId),("@s",request.StoreId),("@i",item.IngredientId),("@q",item.Quantity)); await cmd.ExecuteNonQueryAsync(token);
+            await Ledger(c,tx,request.TenantId,request.StoreId,item.IngredientId,request.OrderId,"Held",0,item.Quantity,token);
+        }
+        await using(var insert=Command(c,tx,"INSERT Inventory.Reservations(TenantId,OrderId,StoreId,ExpiresAt,Status,Items,Fingerprint,Reason) VALUES(@t,@o,@s,@e,@state,@items,@f,@r)",("@t",request.TenantId),("@o",request.OrderId),("@s",request.StoreId),("@e",request.ExpiresAt),("@state",rejection is null?"Held":"Rejected"),("@items",Json(items)),("@f",fingerprint),("@r",rejection))) await insert.ExecuteNonQueryAsync(token);
+        await Emit(c,tx,request.TenantId,request.OrderId,1,rejection is null?"InventoryReserved":"InventoryRejected",new{request.StoreId,request.ExpiresAt,reason=rejection},source,token);
+        return rejection is null;
+    }
+    internal static Task Emit<T>(SqlConnection c,SqlTransaction tx,Guid tenant,Guid order,long version,string type,T payload,IntegrationMessage? source,CancellationToken token)
+        => MessageStore.EnqueueAsync(c,tx,EventTopic,IntegrationMessage.Create(type,tenant,order,version,payload,source?.CorrelationId,source?.MessageId),token);
+    internal static async Task<DateTimeOffset> DatabaseNow(SqlConnection c,SqlTransaction tx,CancellationToken token)
+    {
+        await using var cmd=Command(c,tx,"SELECT TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')");return (DateTimeOffset)(await cmd.ExecuteScalarAsync(token))!;
+    }
+    public Task<bool> CommitAsync(Guid tenantId,Guid orderId,DateTimeOffset now,CancellationToken token)=>Run((c,tx)=>Transition(c,tx,tenantId,orderId,"Committed",now,null,token),token);
+    public Task<bool> ReleaseAsync(Guid tenantId,Guid orderId,CancellationToken token)=>Run((c,tx)=>Transition(c,tx,tenantId,orderId,"Released",null,null,token),token);
+    public Task<bool> ExpireAsync(Guid tenantId,Guid orderId,DateTimeOffset now,CancellationToken token)=>Run((c,tx)=>Transition(c,tx,tenantId,orderId,"Expired",now,null,token),token);
+    internal static async Task<bool> Transition(SqlConnection c,SqlTransaction tx,Guid tenant,Guid order,string state,DateTimeOffset? now,IntegrationMessage? source,CancellationToken token,Guid? expectedStore=null)
+    {
+        Guid store; DateTimeOffset expiry; string current,json;
+        await using(var check=Command(c,tx,"SELECT StoreId,ExpiresAt,Status,Items FROM Inventory.Reservations WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND OrderId=@o",("@t",tenant),("@o",order)))
+        {
+            await using var r=await check.ExecuteReaderAsync(token); if(!await r.ReadAsync(token))throw new InventoryFault(404,"reservation_missing");
+            store=r.GetGuid(0);expiry=r.GetDateTimeOffset(1);current=r.GetString(2);json=r.GetString(3);
+        }
+        if(expectedStore is not null && expectedStore!=store)throw new InventoryFault(404,"reservation_missing");
+        if(current==state)return false;
+        if(state=="Expired" && current!="Held")return false;
+        if(current!="Held")throw new InvalidOperationException("Cannot change a completed reservation.");
+        now ??= await DatabaseNow(c,tx,token);
+        if(state=="Committed" && now>=expiry)throw new InvalidOperationException("Reservation expired.");
+        if(state=="Expired" && now<expiry)return false;
+        foreach(var item in JsonSerializer.Deserialize<IngredientQuantity[]>(json,IntegrationMessage.Json)!.OrderBy(x=>x.IngredientId))
+        {
+            var consume=state=="Committed"?item.Quantity:0;
+            await using var cmd=Command(c,tx,"UPDATE Inventory.Stock SET Reserved=Reserved-@q,OnHand=OnHand-@consume WHERE TenantId=@t AND StoreId=@s AND IngredientId=@i",("@t",tenant),("@s",store),("@i",item.IngredientId),("@q",item.Quantity),("@consume",consume));await cmd.ExecuteNonQueryAsync(token);
+            await Ledger(c,tx,tenant,store,item.IngredientId,order,state,-consume,-item.Quantity,token);
+        }
+        await using(var cmd=Command(c,tx,"UPDATE Inventory.Reservations SET Status=@state WHERE TenantId=@t AND OrderId=@o",("@t",tenant),("@o",order),("@state",state)))await cmd.ExecuteNonQueryAsync(token);
+        await Emit(c,tx,tenant,order,2,"Inventory"+state,new{storeId=store},source,token);return true;
+    }
 }
