@@ -14,7 +14,7 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(sp => new MessageStore(Connection(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddSingleton<CheckoutStore>();
-builder.Services.AddHttpClient("catalog", client => client.Timeout = TimeSpan.FromSeconds(3))
+builder.Services.AddHttpClient("catalog", client => { client.Timeout = TimeSpan.FromSeconds(3); client.MaxResponseContentBufferSize = 1048576; })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
@@ -64,13 +64,13 @@ api.MapGet("/{id:guid}", async (Guid id, HttpContext http, CheckoutStore store, 
 {
     var s = await store.FindAsync(Tenant(http), Actor(http), id, token);
     if (s is null) return Results.NotFound();
-    await store.DemandStoreAsync(Tenant(http), s.StoreId, Stores(http), token);
+    await store.DemandStoreAsync(Tenant(http), s.StoreId, Stores(http), token, http.User.HasClaim("all_stores", "true"));
     return Results.Ok(View(s));
 });
 api.MapPost("/{id:guid}/cancel", async (Guid id, HttpContext http, CheckoutStore store, CancellationToken token) =>
 {
     var s = await store.FindAsync(Tenant(http), Actor(http), id, token) ?? throw new CheckoutFault(404, "order_not_found");
-    await store.DemandStoreAsync(Tenant(http), s.StoreId, Stores(http), token);
+    await store.DemandStoreAsync(Tenant(http), s.StoreId, Stores(http), token, http.User.HasClaim("all_stores", "true"));
     return Results.Ok(View(await store.CancelAsync(Tenant(http), Actor(http), id, token)));
 });
 api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore store, IHttpClientFactory factory, CancellationToken token) =>
@@ -81,11 +81,13 @@ api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore s
     var previous = await store.RetryAsync(Tenant(http), Actor(http), key, input, token);
     if (previous is not null)
     {
-        await store.DemandStoreAsync(Tenant(http), previous.StoreId, Stores(http), token);
+        await store.DemandStoreAsync(Tenant(http), previous.StoreId, Stores(http), token, http.User.HasClaim("all_stores", "true"));
         return Results.Accepted($"/api/ordering/orders/{previous.Id}", View(previous));
     }
-    if (input.PaymentMethod == "cod" && !app.Configuration.GetValue<bool>("Ordering:CodEnabled"))
+    if (input.PaymentMethod == "cod" && !app.Configuration.GetValue("Ordering:CodEnabled", true))
         throw new CheckoutFault(409, "cod_not_qualified");
+    if (input.PaymentMethod == "vnpay" && !app.Configuration.GetValue<bool>("Ordering:OnlinePaymentsEnabled"))
+        throw new CheckoutFault(409, "online_payment_deferred");
     var uri = new Uri(app.Configuration["Ordering:CatalogBaseUrl"] ?? throw new InvalidOperationException("Configure Catalog base URL."));
     if (uri.Scheme != "https" && !(app.Environment.IsDevelopment() && uri.Scheme == "http" && uri.IsLoopback))
         throw new InvalidOperationException("Catalog requires TLS, or loopback HTTP in development.");
@@ -102,7 +104,7 @@ api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore s
         l.GetProperty("unitPrice").GetDecimal(), l.GetProperty("recipeVersion").GetGuid())).ToArray();
     var quote = new CheckoutQuote(q.GetProperty("id").GetGuid(), q.GetProperty("tenantId").GetGuid(), q.GetProperty("actorId").GetGuid(),
         q.GetProperty("expiresAt").GetDateTimeOffset(), q.GetProperty("currency").GetString()!, q.GetProperty("total").GetDecimal(), lines);
-    var state = await store.CreateAsync(Tenant(http), Actor(http), key, input, quote, Stores(http), token);
+    var state = await store.CreateAsync(Tenant(http), Actor(http), key, input, quote, Stores(http), token, http.User.HasClaim("all_stores", "true"));
     return Results.Accepted($"/api/ordering/orders/{state.Id}", View(state));
 });
 app.Run();
