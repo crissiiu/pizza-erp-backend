@@ -48,5 +48,22 @@
     "InventoryCommitted",
     "InventoryReleased",
     "InventoryExpired"
+  ],
+  "checkoutEffectPayloadSchema": "events/checkout-effect.v1.schema.json",
+  "checkoutEffectTypes": [
+    "ReserveInventory.v1",
+    "RequestKitchenAcceptance.v1",
+    "RequestPayment.v1",
+    "CommitInventory.v1",
+    "StartKitchenPreparation.v1",
+    "ReleaseInventory.v1",
+    "CancelKitchenAcceptance.v1",
+    "RefundPayment.v1",
+    "ReconcilePayment.v1"
+  ],
+  "orderingEventTypes": [
+    "OrderConfirmed",
+    "OrderCompleted",
+    "OrderCancelled"
   ]
 }
