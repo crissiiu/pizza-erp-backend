@@ -59,11 +59,27 @@
     "ReleaseInventory.v1",
     "CancelKitchenAcceptance.v1",
     "RefundPayment.v1",
-    "ReconcilePayment.v1"
+    "ReconcilePayment.v1",
+    "RegisterCodPayment.v1",
+    "CancelCodPayment.v1"
   ],
   "orderingEventTypes": [
     "OrderConfirmed",
     "OrderCompleted",
     "OrderCancelled"
-  ]
+  ],
+  "codCommandTypes": [
+    "RegisterCodPayment.v1",
+    "CancelCodPayment.v1"
+  ],
+  "codEventTypes": [
+    "PaymentCodRegistered",
+    "PaymentCodRejected",
+    "PaymentCodCancelled",
+    "PaymentCodCancelRejected",
+    "PaymentCodCollected",
+    "PaymentCodRefunded"
+  ],
+  "codCommandPayloadSchema": "events/checkout-effect.v1.schema.json",
+  "codEventPayloadSchema": "events/cod-result.v1.schema.json"
 }

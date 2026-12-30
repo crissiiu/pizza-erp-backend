@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/cod-result.v1.schema.json",
+  "title": "COD payment result payload v1",
+  "type": "object",
+  "required": ["storeId", "attemptId", "amount", "currency"],
+  "properties": {
+    "storeId": {"type": "string", "format": "uuid"},
+    "attemptId": {"type": "string", "format": "uuid"},
+    "actorId": {"type": "string", "format": "uuid"},
+    "amount": {"type": "number", "minimum": 1, "multipleOf": 1},
+    "currency": {"const": "VND"},
+    "receiptId": {"type": "string", "format": "uuid"}
+  }
+}

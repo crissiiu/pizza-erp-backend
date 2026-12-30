@@ -173,6 +173,8 @@ public static class OidcEndpoints
         if (session.TenantId.HasValue && granted.Contains("catalog")) resources.Add("pizza-catalog");
         if (session.TenantId.HasValue && granted.Contains("store")) resources.Add("pizza-store");
         if (session.TenantId.HasValue && granted.Contains("inventory")) resources.Add("pizza-inventory");
+        if (session.TenantId.HasValue && granted.Contains("ordering")) resources.Add("pizza-ordering");
+        if (session.TenantId.HasValue && granted.Contains("payment")) resources.Add("pizza-payment");
         principal.SetResources(resources);
         foreach (var claim in identity.Claims) claim.SetDestinations(Destinations.AccessToken);
         return Results.SignIn(principal, authenticationScheme: Scheme);

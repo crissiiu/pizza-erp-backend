@@ -19,7 +19,8 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     public static readonly string[] Facts = ["InventoryReserved", "InventoryRejected", "InventoryCommitted",
         "InventoryReleased", "InventoryExpired", "KitchenAccepted", "KitchenRejected", "KitchenCancelled",
         "KitchenStarted", "KitchenReady", "HandedOver", "PaymentCaptured", "PaymentCapturedLate",
-        "PaymentFailed", "PaymentUnknown", "RefundCompleted"];
+        "PaymentFailed", "PaymentUnknown", "RefundCompleted", "PaymentCodRegistered", "PaymentCodRejected",
+        "PaymentCodCancelled", "PaymentCodCancelRejected", "PaymentCodCollected", "PaymentCodRefunded"];
 
     public static void RequireDatabase(string connection, string expected)
     {
@@ -66,13 +67,13 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         return await cmd.ExecuteScalarAsync(token) is string json ? Read(json) : null;
     }
 
-    public async Task DemandStoreAsync(Guid tenant, Guid store, IReadOnlySet<int> numbers, CancellationToken token)
+    public async Task DemandStoreAsync(Guid tenant, Guid store, IReadOnlySet<int> numbers, CancellationToken token, bool allStores = false)
     {
         await using var c = await messages.OpenAsync(token);
         await using var cmd = Command(c, null, "SELECT Snapshot FROM Ordering.StoreProjection WHERE TenantId=@t AND StoreId=@s",
             ("@t", tenant), ("@s", store));
         if (await cmd.ExecuteScalarAsync(token) is not string json
-            || !numbers.Contains(JsonSerializer.Deserialize<StoreView>(json, IntegrationMessage.Json)!.StoreNumber))
+            || !allStores && !numbers.Contains(JsonSerializer.Deserialize<StoreView>(json, IntegrationMessage.Json)!.StoreNumber))
             throw new CheckoutFault(404, "order_not_found");
     }
 
@@ -84,7 +85,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     }
 
     public async Task<CheckoutProcess> CreateAsync(Guid tenant, Guid actor, string key, CheckoutRequest input,
-        CheckoutQuote quote, IReadOnlySet<int> storeNumbers, CancellationToken token)
+        CheckoutQuote quote, IReadOnlySet<int> storeNumbers, CancellationToken token, bool allStores = false)
     {
         Validate(input, key);
         await using var c = await messages.OpenAsync(token);
@@ -105,7 +106,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
             ("@t", tenant), ("@s", input.StoreId)))
         {
             if (await cmd.ExecuteScalarAsync(token) is not string snapshot
-                || !storeNumbers.Contains(JsonSerializer.Deserialize<StoreView>(snapshot, IntegrationMessage.Json)!.StoreNumber))
+                || !allStores && !storeNumbers.Contains(JsonSerializer.Deserialize<StoreView>(snapshot, IntegrationMessage.Json)!.StoreNumber))
                 throw new CheckoutFault(404, "store_not_found");
         }
         var admission = await StoreProjection.CheckAdmissionAsync(c, tx, tenant, input.StoreId, now, TimeSpan.FromSeconds(60), input.Fulfillment, token);
@@ -142,9 +143,17 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
             if (p.GetProperty("attemptId").GetGuid() != state.AttemptId || p.GetProperty("amount").GetDecimal() != state.Quote.Total
                 || p.GetProperty("currency").GetString() != state.Quote.Currency)
                 throw new InvalidDataException("Payment snapshot mismatch.");
-            await using var check = Command(c, tx, "SELECT 1 FROM Ordering.CheckoutEffects WHERE TenantId=@t AND OrderId=@id AND Kind=@kind",
-                ("@t", state.TenantId), ("@id", state.Id), ("@kind", message.Type == "RefundCompleted" ? "RefundPayment.v1" : "RequestPayment.v1"));
-            if (await check.ExecuteScalarAsync(token) is null) throw new InvalidDataException("Unrequested payment effect.");
+            await using var check = Command(c, tx, "SELECT MessageId FROM Ordering.CheckoutEffects WHERE TenantId=@t AND OrderId=@id AND Kind=@kind",
+                ("@t", state.TenantId), ("@id", state.Id), ("@kind", message.Type switch
+                {
+                    "RefundCompleted" => "RefundPayment.v1",
+                    "PaymentCodRegistered" or "PaymentCodRejected" or "PaymentCodCollected" or "PaymentCodRefunded" => "RegisterCodPayment.v1",
+                    "PaymentCodCancelled" or "PaymentCodCancelRejected" => "CancelCodPayment.v1",
+                    _ => "RequestPayment.v1"
+                }));
+            if (await check.ExecuteScalarAsync(token) is not Guid expected) throw new InvalidDataException("Unrequested payment effect.");
+            if (message.Type.StartsWith("PaymentCod", StringComparison.Ordinal) && message.Type is not ("PaymentCodCollected" or "PaymentCodRefunded")
+                && message.CausationId != expected) throw new InvalidDataException("COD command result mismatch.");
         }
         else
         {
@@ -208,6 +217,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         var message = IntegrationMessage.Create(kind, s.TenantId, s.Id, s.Version,
             new { commandId, orderId = s.Id, storeId = s.StoreId, attemptId = s.AttemptId,
                 actorId = s.ActorId, amount = s.Quote.Total, currency = s.Quote.Currency, expiresAt = s.Deadline,
+                cashOnDelivery = s.CashOnDelivery,
                 lines = s.Quote.Lines.Select(l => new { l.VariantId, l.RecipeVersion, l.Quantity }), sagaVersion = s.Version },
             s.Id, source?.MessageId);
         var owner = kind.Contains("Inventory", StringComparison.Ordinal) ? "inventory"

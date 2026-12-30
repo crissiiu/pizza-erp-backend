@@ -10,7 +10,7 @@ public sealed record CheckoutQuote(Guid Id, Guid TenantId, Guid ActorId, DateTim
     public void Validate(Guid tenant, Guid actor, DateTimeOffset now)
     {
         if (Id == Guid.Empty || TenantId != tenant || ActorId != actor || ExpiresAt <= now
-            || Currency != "VND" || Total <= 0 || decimal.Truncate(Total) != Total
+            || Currency != "VND" || Total <= 0 || Total > 999999999999999999m || decimal.Truncate(Total) != Total
             || Lines is not { Length: > 0 and <= 100 }
             || Lines.Any(l => l is null || l.ProductId < 1 || l.VariantId < 1
                 || string.IsNullOrWhiteSpace(l.Name) || l.Quantity is < 1 or > 100
@@ -38,6 +38,9 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
     public bool PaymentRequested { get; init; }
     public bool KitchenRequested { get; init; }
     public bool PaymentResolved { get; init; }
+    public bool CodRequested { get; init; }
+    public bool CodRegistered { get; init; }
+    public bool CodCancelled { get; init; }
 
     public (CheckoutProcess State, string[] Commands) Apply(string fact, DateTimeOffset now)
     {
@@ -76,10 +79,22 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
                 s = s with { Kitchen = ResourceState.Held };
                 if (terminal || expired) return Compensate(s, commands);
                 if (Phase != CheckoutPhase.AcceptingKitchen) throw new InvalidOperationException("Unexpected Kitchen acceptance.");
-                s = s with { Phase = CashOnDelivery ? CheckoutPhase.Committing : CheckoutPhase.AwaitingPayment,
-                    PaymentRequested = !CashOnDelivery };
-                commands.Add(CashOnDelivery ? "CommitInventory.v1" : "RequestPayment.v1");
+                s = s with { Phase = CheckoutPhase.AwaitingPayment,
+                    PaymentRequested = !CashOnDelivery, CodRequested = CashOnDelivery };
+                commands.Add(CashOnDelivery ? "RegisterCodPayment.v1" : "RequestPayment.v1");
                 break;
+            case "PaymentCodRegistered" when CashOnDelivery && CodRequested:
+                if (CodRegistered) return (this, []);
+                s = s with { CodRegistered = true };
+                if (terminal || expired) return Compensate(s, commands);
+                if (Phase != CheckoutPhase.AwaitingPayment) throw new InvalidOperationException("Unexpected COD registration.");
+                s = s with { Phase = CheckoutPhase.Committing }; commands.Add("CommitInventory.v1"); break;
+            case "PaymentCodRejected" when CashOnDelivery && CodRequested:
+            case "PaymentCodCancelled" when CashOnDelivery && CodRequested:
+                if (CodCancelled) return (this, []);
+                return Compensate(s with { CodCancelled = true }, commands);
+            case "PaymentCodCancelRejected" when CashOnDelivery && CodRequested:
+                return (s with { Phase = CheckoutPhase.ManualReview, Version = Version + 1 }, []);
             case "KitchenRejected":
                 if (Kitchen != ResourceState.Unknown) return (this, []);
                 return Compensate(s with { Kitchen = ResourceState.Rejected }, commands);
@@ -135,11 +150,13 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
         if (s.Kitchen == ResourceState.Held) commands.Add("CancelKitchenAcceptance.v1");
         if (s.Paid && !s.Refunded) commands.Add("RefundPayment.v1");
         if (s.PaymentRequested && !s.PaymentResolved) commands.Add("ReconcilePayment.v1");
+        if (s.CodRequested && !s.CodCancelled) commands.Add("CancelCodPayment.v1");
         var unresolved = s.Inventory == ResourceState.Unknown
             || (s.Inventory is ResourceState.Held or ResourceState.Committed)
             || (s.Kitchen is ResourceState.Held)
             || (s.KitchenRequested && s.Kitchen == ResourceState.Unknown)
             || (s.PaymentRequested && !s.PaymentResolved);
+        unresolved |= s.CodRequested && !s.CodCancelled;
         var phase = s.Paid && !s.Refunded ? CheckoutPhase.RefundPending
             : s.Inventory == ResourceState.Committed || (s.PaymentRequested && !s.PaymentResolved) ? CheckoutPhase.ManualReview
             : unresolved ? CheckoutPhase.Compensating : CheckoutPhase.Cancelled;
