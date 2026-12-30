@@ -1,8 +1,113 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Data.SqlClient;
+using PizzaERP.Messaging.Kafka;
+using PizzaERP.Ordering.Domain;
+using PizzaERP.Ordering.Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
+static string Connection(IConfiguration config) => config.GetConnectionString("Ordering") ?? throw new InvalidOperationException("Configure Ordering DB.");
+static string Expected(IConfiguration config) => config["Ordering:ExpectedDatabase"] ?? throw new InvalidOperationException("Set expected Ordering database.");
+if (args.Contains("--initialize-ordering")) { await CheckoutStore.InitializeAsync(Connection(builder.Configuration), Expected(builder.Configuration)); return; }
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(sp => new MessageStore(Connection(sp.GetRequiredService<IConfiguration>())));
+builder.Services.AddSingleton<CheckoutStore>();
+builder.Services.AddHttpClient("catalog", client => client.Timeout = TimeSpan.FromSeconds(3))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+{
+    o.Authority = builder.Configuration["Authentication:Authority"] ?? throw new InvalidOperationException("Configure issuer.");
+    o.Audience = "pizza-ordering"; o.MapInboundClaims = false;
+    o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
+    o.TokenValidationParameters = new() { ValidateIssuer = true, ValidateAudience = true, ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(15) };
+    o.Events = new JwtBearerEvents { OnTokenValidated = ctx =>
+    {
+        if (!Guid.TryParse(ctx.Principal?.FindFirstValue("tenant"), out var tenant) || tenant == Guid.Empty
+            || !Guid.TryParse(ctx.Principal?.FindFirstValue("sub"), out var actor) || actor == Guid.Empty
+            || !ctx.Principal!.HasClaim("tenant_host", ctx.Request.Host.Host.ToLowerInvariant().TrimEnd('.')))
+            ctx.Fail("Signed actor and tenant host required.");
+        return Task.CompletedTask;
+    }};
+});
+builder.Services.AddAuthorization(o => o.AddPolicy("ordering", p => p.RequireAuthenticatedUser()
+    .RequireClaim("permission", "ordering.checkout").RequireAssertion(c => c.User.FindAll("scope").SelectMany(x => x.Value.Split(' ')).Contains("ordering"))));
 var app = builder.Build();
-app.UseExceptionHandler();
-app.MapGet("/health/live", () => Results.Ok(new { service = "Ordering", status = "live" }));
-// Not ready for business traffic until this bounded context is implemented.
-app.MapGet("/health/ready", () => Results.StatusCode(503));
+var connection = Connection(app.Configuration);
+CheckoutStore.RequireDatabase(connection, Expected(app.Configuration));
+app.Use(async (http, next) =>
+{
+    http.Response.Headers.CacheControl = "no-store";
+    try { await next(http); }
+    catch (CheckoutFault e) { await Results.Problem(statusCode: e.Status, title: e.Message).ExecuteAsync(http); }
+    catch (Exception e) when (e is ArgumentException or JsonException or FormatException or OverflowException)
+    { await Results.Problem(statusCode: 400, title: "invalid_checkout_input").ExecuteAsync(http); }
+    catch (InvalidOperationException) { await Results.Problem(statusCode: 409, title: "checkout_transition_conflict").ExecuteAsync(http); }
+    catch (Exception e) when (e is HttpRequestException or SqlException or TaskCanceledException && !http.RequestAborted.IsCancellationRequested)
+    { await Results.Problem(statusCode: 503, title: "checkout_dependency_unavailable").ExecuteAsync(http); }
+});
+app.UseAuthentication(); app.UseAuthorization();
+app.MapGet("/health/live", () => Results.Ok(new { service = "Ordering" }));
+app.MapGet("/health/ready", async (CancellationToken token) =>
+{
+    try
+    {
+        await using var c = new SqlConnection(connection); await c.OpenAsync(token);
+        await using var cmd = new SqlCommand("SELECT TOP(0) Document FROM Ordering.Checkouts; SELECT TOP(0) MessageId FROM Ordering.CheckoutEffects; SELECT TOP(0) Snapshot FROM Ordering.StoreProjection; SELECT TOP(0) Envelope FROM Messaging.Outbox;", c);
+        await cmd.ExecuteNonQueryAsync(token); return Results.Ok();
+    }
+    catch { return Results.StatusCode(503); }
+});
+var api = app.MapGroup("/api/ordering/orders").RequireAuthorization("ordering");
+api.MapGet("/{id:guid}", async (Guid id, HttpContext http, CheckoutStore store, CancellationToken token) =>
+{
+    var s = await store.FindAsync(Tenant(http), Actor(http), id, token);
+    if (s is null) return Results.NotFound();
+    await store.DemandStoreAsync(Tenant(http), s.StoreId, Stores(http), token);
+    return Results.Ok(View(s));
+});
+api.MapPost("/{id:guid}/cancel", async (Guid id, HttpContext http, CheckoutStore store, CancellationToken token) =>
+{
+    var s = await store.FindAsync(Tenant(http), Actor(http), id, token) ?? throw new CheckoutFault(404, "order_not_found");
+    await store.DemandStoreAsync(Tenant(http), s.StoreId, Stores(http), token);
+    return Results.Ok(View(await store.CancelAsync(Tenant(http), Actor(http), id, token)));
+});
+api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore store, IHttpClientFactory factory, CancellationToken token) =>
+{
+    if (http.Request.Headers["Idempotency-Key"].Count != 1) throw new CheckoutFault(400, "idempotency_key_required");
+    var key = http.Request.Headers["Idempotency-Key"].ToString();
+    // A retry must still work after its original Catalog quote expires or Catalog is offline.
+    var previous = await store.RetryAsync(Tenant(http), Actor(http), key, input, token);
+    if (previous is not null)
+    {
+        await store.DemandStoreAsync(Tenant(http), previous.StoreId, Stores(http), token);
+        return Results.Accepted($"/api/ordering/orders/{previous.Id}", View(previous));
+    }
+    if (input.PaymentMethod == "cod" && !app.Configuration.GetValue<bool>("Ordering:CodEnabled"))
+        throw new CheckoutFault(409, "cod_not_qualified");
+    var uri = new Uri(app.Configuration["Ordering:CatalogBaseUrl"] ?? throw new InvalidOperationException("Configure Catalog base URL."));
+    if (uri.Scheme != "https" && !(app.Environment.IsDevelopment() && uri.Scheme == "http" && uri.IsLoopback))
+        throw new InvalidOperationException("Catalog requires TLS, or loopback HTTP in development.");
+    using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(uri, $"/api/catalog/quotes/{input.QuoteId}"));
+    request.Headers.Host = http.Request.Host.Value;
+    // Issuer must grant both audiences and Catalog permission. A wrong audience fails closed at Catalog.
+    request.Headers.TryAddWithoutValidation("Authorization", http.Request.Headers.Authorization.ToString());
+    using var response = await factory.CreateClient("catalog").SendAsync(request, token);
+    if (!response.IsSuccessStatusCode) throw new CheckoutFault(response.StatusCode is System.Net.HttpStatusCode.NotFound ? 409 : 503, "catalog_quote_unavailable");
+    using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+    var q = document.RootElement.GetProperty("data");
+    var lines = q.GetProperty("lines").EnumerateArray().Select(l => new CheckoutLine(l.GetProperty("productId").GetInt32(),
+        l.GetProperty("variantId").GetInt32(), l.GetProperty("productName").GetString()!, l.GetProperty("quantity").GetInt32(),
+        l.GetProperty("unitPrice").GetDecimal(), l.GetProperty("recipeVersion").GetGuid())).ToArray();
+    var quote = new CheckoutQuote(q.GetProperty("id").GetGuid(), q.GetProperty("tenantId").GetGuid(), q.GetProperty("actorId").GetGuid(),
+        q.GetProperty("expiresAt").GetDateTimeOffset(), q.GetProperty("currency").GetString()!, q.GetProperty("total").GetDecimal(), lines);
+    var state = await store.CreateAsync(Tenant(http), Actor(http), key, input, quote, Stores(http), token);
+    return Results.Accepted($"/api/ordering/orders/{state.Id}", View(state));
+});
 app.Run();
+static Guid Tenant(HttpContext h) => Guid.Parse(h.User.FindFirstValue("tenant")!);
+static Guid Actor(HttpContext h) => Guid.Parse(h.User.FindFirstValue("sub")!);
+static HashSet<int> Stores(HttpContext h) => h.User.FindAll("store").Select(c => int.TryParse(c.Value, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
+static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, s.Quote.Total, s.Quote.Currency, s.CashOnDelivery };
+public partial class Program;
