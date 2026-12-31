@@ -18,7 +18,7 @@ public partial class Program
             o.Authority = builder.Configuration["Authentication:Authority"];
             o.MapInboundClaims = false;
             o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
-            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen", "pizza-customer", "pizza-promotion", "pizza-notification"];
+            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen", "pizza-customer", "pizza-promotion", "pizza-notification", "pizza-reporting"];
             o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(15);
         });
         builder.Services.AddAuthorization(o =>
@@ -44,7 +44,7 @@ public partial class Program
         });
         builder.Services.AddAuthorization(o =>
         {
-            foreach (var service in new[] { "ordering", "payment", "kitchen", "customer", "promotion", "notification" })
+            foreach (var service in new[] { "ordering", "payment", "kitchen", "customer", "promotion", "notification", "reporting" })
             {
                 var scope = service;
                 o.AddPolicy(scope, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
@@ -107,6 +107,17 @@ public partial class Program
                 ["ReverseProxy:Routes:notification:Transforms:0:RequestHeaderOriginalHost"] = "true",
                 ["ReverseProxy:Clusters:notification:HttpRequest:ActivityTimeout"] = "00:00:05",
                 ["ReverseProxy:Clusters:notification:Destinations:primary:Address"] = builder.Configuration["Gateway:NotificationAddress"] ?? "http://localhost:5400/"
+            });
+        if (builder.Configuration.GetValue<bool>("Gateway:ReportingExtracted"))
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:reporting:ClusterId"] = "reporting",
+                ["ReverseProxy:Routes:reporting:Order"] = "-20",
+                ["ReverseProxy:Routes:reporting:Match:Path"] = "/api/reportings/{**rest}",
+                ["ReverseProxy:Routes:reporting:AuthorizationPolicy"] = "reporting",
+                ["ReverseProxy:Routes:reporting:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                ["ReverseProxy:Clusters:reporting:HttpRequest:ActivityTimeout"] = "00:00:05",
+                ["ReverseProxy:Clusters:reporting:Destinations:primary:Address"] = builder.Configuration["Gateway:ReportingAddress"] ?? "http://localhost:5401/"
             });
         if (builder.Configuration.GetValue<bool>("Gateway:StoreExtracted"))
         {

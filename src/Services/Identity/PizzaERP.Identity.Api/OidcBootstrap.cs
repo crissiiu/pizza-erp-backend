@@ -30,7 +30,7 @@ public static class OidcBootstrap
             Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code,
             Permissions.Scopes.Profile, Permissions.Scopes.Email,
             Permissions.Prefixes.Scope + "catalog", Permissions.Prefixes.Scope + "identity", Permissions.Prefixes.Scope + "store", Permissions.Prefixes.Scope + "inventory",
-            Permissions.Prefixes.Scope + "ordering", Permissions.Prefixes.Scope + "payment", Permissions.Prefixes.Scope + "kitchen", Permissions.Prefixes.Scope + "customer", Permissions.Prefixes.Scope + "promotion", Permissions.Prefixes.Scope + "notification"
+            Permissions.Prefixes.Scope + "ordering", Permissions.Prefixes.Scope + "payment", Permissions.Prefixes.Scope + "kitchen", Permissions.Prefixes.Scope + "customer", Permissions.Prefixes.Scope + "promotion", Permissions.Prefixes.Scope + "notification", Permissions.Prefixes.Scope + "reporting"
         ]);
         descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         var existing = await manager.FindByClientIdAsync(descriptor.ClientId);

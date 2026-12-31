@@ -94,6 +94,7 @@ api.MapPost("/preview", async (PromotionPreview input, HttpContext h, PromotionS
         || customer.GetProperty("id").GetGuid() != input.CustomerId || customer.GetProperty("tenantId").GetGuid() != actor.TenantId || !customer.GetProperty("active").GetBoolean()) throw new PromotionFault(409, "promotion_snapshot_invalid");
     return Results.Ok(new { data = await store.PreviewAsync(actor, input, q.GetProperty("total").GetDecimal(), q.GetProperty("expiresAt").GetDateTimeOffset(), token) });
 }).RequireAuthorization("promotion.use");
+app.MapReportingSourceExport("promotion", "/api/promotions", () => Connection(app.Configuration), new HashSet<string> { "PromotionConfirmed", "PromotionReserved", "PromotionReleased", "PromotionExpired" });
 app.Run();
 static PromotionActor Actor(HttpContext h) => new(Guid.Parse(h.User.FindFirstValue("tenant")!), Guid.Parse(h.User.FindFirstValue("sub")!), h.User.HasClaim("all_stores", "true"), h.User.FindAll("store").Select(v => int.TryParse(v.Value, out var n) ? n : 0).Where(n => n > 0).ToHashSet());
 public partial class Program;

@@ -83,5 +83,6 @@ if(builder.Configuration.GetValue<bool>("Inventory:InternalHttpEnabled"))
     api.MapPost("/reservations/{order:guid}/commit",async(Guid store,Guid order,HttpContext http,SqlStockReservationRepository repo,CancellationToken token)=>Results.Ok(new{changed=await repo.TransitionAsync(InventoryActor.From(http.User),store,order,true,token)})).RequireAuthorization("inventory.commit");
     api.MapPost("/reservations/{order:guid}/release",async(Guid store,Guid order,HttpContext http,SqlStockReservationRepository repo,CancellationToken token)=>Results.Ok(new{changed=await repo.TransitionAsync(InventoryActor.From(http.User),store,order,false,token)})).RequireAuthorization("inventory.release");
 }
+app.MapReportingSourceExport("inventory", "/api/inventory", () => Connection(app.Configuration), new HashSet<string> { "InventoryReceived.v1", "InventoryCommitted", "InventoryReleased", "InventoryExpired", "InventoryReserved" }, (page, token) => InventoryReportingExport.EnrichAsync(Connection(app.Configuration), page, token), take: 10);
 app.Run();
 public partial class Program;

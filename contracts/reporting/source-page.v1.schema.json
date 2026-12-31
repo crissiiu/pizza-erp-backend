@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/reporting/source-page.v1.schema.json",
+  "title": "Owner-local bounded reporting export; history verification requires prior ledger reconciliation",
+  "type": "object",
+  "required": [
+    "source",
+    "epoch",
+    "historyVerified",
+    "cutoff",
+    "next",
+    "complete",
+    "capturedAt",
+    "events"
+  ],
+  "properties": {
+    "source": {
+      "enum": [
+        "ordering",
+        "payment",
+        "inventory",
+        "customer",
+        "promotion"
+      ]
+    },
+    "epoch": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "historyVerified": {
+      "type": "boolean",
+      "default": false
+    },
+    "cutoff": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "next": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "../events/integration-message.v1.schema.json"
+      }
+    }
+  },
+  "description": "Per-tenant vector watermark. Inventory pages contain at most ten events. Payloads are reporting projections of native events; they must not be republished as complete native contracts. A true flag alone is not proof of historical coverage."
+}

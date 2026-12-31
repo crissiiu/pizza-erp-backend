@@ -100,6 +100,7 @@ foreach (var spending in new[] { true, false })
     var spend = spending;
     api.MapPost("/{id:guid}/" + (spend ? "spend" : "adjust"), async (Guid id, LoyaltyCommand input, HttpContext h, CustomerStore repo, CancellationToken token) => Results.Ok(new { data = await repo.ChangePointsAsync(Actor(h), id, input, spend, token) })).RequireAuthorization("customer.loyalty");
 }
+app.MapReportingSourceExport("customer", "/api/customers", () => Connection(app.Configuration), new HashSet<string> { "LoyaltyChanged.v1" });
 app.Run();
 static CustomerActor Actor(HttpContext h) => new(Guid.Parse(h.User.FindFirstValue("tenant")!), Guid.Parse(h.User.FindFirstValue("sub")!));
 public sealed record CustomerVersion(long ExpectedVersion);

@@ -92,6 +92,11 @@ app.MapGet("/api/payments/vnpay/ipn",async(HttpRequest request,VnPayPaymentStore
  var result=await store.ApplyIpnAsync(data,ct);return Results.Json(new {result.RspCode,result.Message},new System.Text.Json.JsonSerializerOptions {PropertyNamingPolicy=null});
 }).AllowAnonymous();
 // Browser ReturnUrl is informational only. Only verified IPN/reconciliation updates payment state.
+app.MapReportingSourceExport("payment", "/api/payments", () =>
+{
+ var connection=app.Configuration.GetConnectionString("Payment")??throw new InvalidOperationException("Configure Payment database credentials.");
+ CodPaymentStore.RequireDatabase(connection,app.Configuration["Payment:ExpectedDatabase"]??"");return connection;
+}, new HashSet<string> { "PaymentCodCollected", "PaymentCodRefunded", "PaymentCaptured", "PaymentCapturedLate", "RefundCompleted", "PaymentRefunded.v1" });
 app.Run();
 static CodActor CodUser(ClaimsPrincipal user)
 {
