@@ -180,6 +180,7 @@ public static class OidcEndpoints
         if (session.TenantId.HasValue && granted.Contains("customer")) resources.Add("pizza-customer");
         if (session.TenantId.HasValue && granted.Contains("promotion")) resources.Add("pizza-promotion");
         if (session.TenantId.HasValue && granted.Contains("notification")) resources.Add("pizza-notification");
+        if (session.TenantId.HasValue && granted.Contains("reporting")) resources.Add("pizza-reporting");
         principal.SetResources(resources);
         foreach (var claim in identity.Claims) claim.SetDestinations(Destinations.AccessToken);
         return Results.SignIn(principal, authenticationScheme: Scheme);

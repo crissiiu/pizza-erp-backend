@@ -127,6 +127,6 @@ public sealed partial class SqlStockReservationRepository(MessageStore messages)
             await Ledger(c,tx,tenant,store,item.IngredientId,order,state,-consume,-item.Quantity,token);
         }
         await using(var cmd=Command(c,tx,"UPDATE Inventory.Reservations SET Status=@state WHERE TenantId=@t AND OrderId=@o",("@t",tenant),("@o",order),("@state",state)))await cmd.ExecuteNonQueryAsync(token);
-        await Emit(c,tx,tenant,order,2,"Inventory"+state,new{storeId=store},source,token);return true;
+        await Emit(c,tx,tenant,order,2,"Inventory"+state,new{storeId=store,items=JsonSerializer.Deserialize<IngredientQuantity[]>(json,IntegrationMessage.Json)},source,token);return true;
     }
 }

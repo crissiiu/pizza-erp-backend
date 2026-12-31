@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/reporting/row.v1.schema.json",
+  "title": "Reporting daily metric with exact decimal string and separate unit/dimension",
+  "type": "object",
+  "required": [
+    "day",
+    "storeId",
+    "metric",
+    "unit",
+    "dimension",
+    "total",
+    "count"
+  ],
+  "properties": {
+    "day": {
+      "type": "string",
+      "format": "date"
+    },
+    "storeId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "metric": {
+      "type": "string"
+    },
+    "unit": {
+      "type": "string",
+      "maxLength": 8
+    },
+    "dimension": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "total": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]{1,4})?$"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "description": "Calendar is the explicit report time zone; store current time zone is used only when a store is selected and no zone is supplied. Currency conversion is not performed. net_collected can be negative in a refund-only date window."
+}

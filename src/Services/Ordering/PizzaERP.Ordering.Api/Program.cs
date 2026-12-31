@@ -137,6 +137,7 @@ api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore s
     var state = await store.CreateAsync(Tenant(http), Actor(http), key, input, quote, Stores(http), token, http.User.HasClaim("all_stores", "true"));
     return Results.Accepted($"/api/ordering/orders/{state.Id}", View(state));
 });
+app.MapReportingSourceExport("ordering", "/api/ordering/orders", () => Connection(app.Configuration), new HashSet<string> { "OrderConfirmed", "OrderReady", "OrderOutForDelivery", "OrderCompleted", "OrderCancelled" });
 app.Run();
 static Guid Tenant(HttpContext h) => Guid.Parse(h.User.FindFirstValue("tenant")!);
 static Guid Actor(HttpContext h) => Guid.Parse(h.User.FindFirstValue("sub")!);
