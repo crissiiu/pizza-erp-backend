@@ -44,6 +44,7 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
     public bool CodCancelled { get; init; }
     public string? Fulfillment { get; init; }
     public DeliveryDetails? Delivery { get; init; }
+    public Guid? CustomerId { get; init; }
 
     public (CheckoutProcess State, string[] Commands) Apply(string fact, DateTimeOffset now)
     {

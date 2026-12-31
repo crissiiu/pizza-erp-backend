@@ -16,6 +16,8 @@ builder.Services.AddSingleton(sp => new MessageStore(Connection(sp.GetRequiredSe
 builder.Services.AddSingleton<CheckoutStore>();
 builder.Services.AddHttpClient("catalog", client => { client.Timeout = TimeSpan.FromSeconds(3); client.MaxResponseContentBufferSize = 1048576; })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient("customer", client => { client.Timeout = TimeSpan.FromSeconds(3); client.MaxResponseContentBufferSize = 16384; })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = builder.Configuration["Authentication:Authority"] ?? throw new InvalidOperationException("Configure issuer.");
@@ -103,6 +105,17 @@ api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore s
         throw new CheckoutFault(409, "cod_not_qualified");
     if (input.PaymentMethod == "vnpay" && !app.Configuration.GetValue<bool>("Ordering:OnlinePaymentsEnabled"))
         throw new CheckoutFault(409, "online_payment_deferred");
+    if (input.CustomerId is { } customerId)
+    {
+        var customerUri = new Uri(app.Configuration["Ordering:CustomerBaseUrl"] ?? throw new CheckoutFault(503, "customer_service_unconfigured"));
+        if (customerUri.Scheme != "https" && !(app.Environment.IsDevelopment() && customerUri.Scheme == "http" && customerUri.IsLoopback)) throw new CheckoutFault(503, "customer_requires_tls");
+        using var selection = new HttpRequestMessage(HttpMethod.Get, new Uri(customerUri, $"/api/customers/{customerId}/selection"));
+        selection.Headers.Host = http.Request.Host.Value; selection.Headers.TryAddWithoutValidation("Authorization", http.Request.Headers.Authorization.ToString());
+        using var selected = await factory.CreateClient("customer").SendAsync(selection, token);
+        if (!selected.IsSuccessStatusCode) throw new CheckoutFault(selected.StatusCode == System.Net.HttpStatusCode.NotFound ? 409 : selected.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Unauthorized ? 403 : 503, "customer_selection_unavailable");
+        using var customerDocument = JsonDocument.Parse(await selected.Content.ReadAsStringAsync(token)); var customer = customerDocument.RootElement.GetProperty("data");
+        if (customer.GetProperty("id").GetGuid() != customerId || customer.GetProperty("tenantId").GetGuid() != Tenant(http) || !customer.GetProperty("active").GetBoolean()) throw new CheckoutFault(409, "customer_selection_invalid");
+    }
     var uri = new Uri(app.Configuration["Ordering:CatalogBaseUrl"] ?? throw new InvalidOperationException("Configure Catalog base URL."));
     if (uri.Scheme != "https" && !(app.Environment.IsDevelopment() && uri.Scheme == "http" && uri.IsLoopback))
         throw new InvalidOperationException("Catalog requires TLS, or loopback HTTP in development.");
@@ -126,6 +139,6 @@ app.Run();
 static Guid Tenant(HttpContext h) => Guid.Parse(h.User.FindFirstValue("tenant")!);
 static Guid Actor(HttpContext h) => Guid.Parse(h.User.FindFirstValue("sub")!);
 static HashSet<int> Stores(HttpContext h) => h.User.FindAll("store").Select(c => int.TryParse(c.Value, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
-static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, s.Quote.Total, s.Quote.Currency, s.CashOnDelivery, s.Fulfillment, s.Delivery };
+static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, s.Quote.Total, s.Quote.Currency, s.CashOnDelivery, s.Fulfillment, s.Delivery, s.CustomerId };
 public sealed record DeliveryConfirmation(long ExpectedVersion);
 public partial class Program;

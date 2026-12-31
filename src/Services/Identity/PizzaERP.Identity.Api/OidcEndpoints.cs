@@ -176,6 +176,7 @@ public static class OidcEndpoints
         if (session.TenantId.HasValue && granted.Contains("ordering")) resources.Add("pizza-ordering");
         if (session.TenantId.HasValue && granted.Contains("payment")) resources.Add("pizza-payment");
         if (session.TenantId.HasValue && granted.Contains("kitchen")) resources.Add("pizza-kitchen");
+        if (session.TenantId.HasValue && granted.Contains("customer")) resources.Add("pizza-customer");
         principal.SetResources(resources);
         foreach (var claim in identity.Claims) claim.SetDestinations(Destinations.AccessToken);
         return Results.SignIn(principal, authenticationScheme: Scheme);

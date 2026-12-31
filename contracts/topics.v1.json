@@ -99,5 +99,13 @@
     "KitchenStartRejected",
     "KitchenCancelRejected"
   ],
-  "kitchenCommandPayloadSchema": "events/checkout-effect.v1.schema.json"
+  "kitchenCommandPayloadSchema": "events/checkout-effect.v1.schema.json",
+  "customerEventTypes": [
+    "LoyaltyChanged.v1"
+  ],
+  "customerEventPayloadSchema": "events/loyalty-changed.v1.schema.json",
+  "paymentRefundEventTypes": [
+    "PaymentRefunded.v1"
+  ],
+  "paymentRefundPayloadSchema": "events/payment-refunded.v1.schema.json"
 }

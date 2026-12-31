@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/loyalty-changed.v1.schema.json",
+  "title": "Customer-owned loyalty entry v1; opaque references only",
+  "type": "object",
+  "required": ["entryId", "customerId", "points", "kind", "referenceId"],
+  "properties": {
+    "entryId": {"type": "string", "format": "uuid"},
+    "customerId": {"type": "string", "format": "uuid"},
+    "points": {"type": "integer"},
+    "kind": {"enum": ["Earn", "Reversal", "Spend", "Adjustment"]},
+    "referenceId": {"type": "string", "format": "uuid"},
+    "ruleVersion": {"type": ["integer", "null"], "minimum": 1}
+  }
+}
