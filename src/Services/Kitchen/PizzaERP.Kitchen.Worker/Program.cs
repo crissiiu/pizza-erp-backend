@@ -23,7 +23,7 @@ builder.Services.AddHostedService<KitchenMetricsWorker>();
 builder.Services.AddSingleton<IProducer<string,string>>(_=>KafkaClients.Producer(new ProducerConfig{BootstrapServers=bootstrap}));
 builder.Services.AddHostedService<OutboxDispatcher>();
 builder.Services.AddSingleton<IHostedService>(sp=>Consumer(sp,"commands","pizza.kitchen.commands.v1",KitchenStore.Commands));
-builder.Services.AddSingleton<IHostedService>(sp=>Consumer(sp,"confirmed","pizza.ordering.events.v1",["OrderConfirmed","OrderCompleted","OrderCancelled","OrderOutForDelivery"]));
+builder.Services.AddSingleton<IHostedService>(sp=>Consumer(sp,"confirmed","pizza.ordering.events.v1",["OrderConfirmed","OrderCompleted", "OrderCancelled", "OrderOutForDelivery", "OrderReady"]));
 builder.Services.AddSingleton<IHostedService>(sp=>Consumer(sp,"stores","pizza.store.events.v1",KitchenStore.StoreFacts));
 await builder.Build().RunAsync();
 DurableConsumer Consumer(IServiceProvider sp,string role,string topic,string[] types)

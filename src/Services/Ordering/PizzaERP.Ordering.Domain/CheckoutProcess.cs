@@ -169,7 +169,7 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
             case "KitchenStarted" when Phase == CheckoutPhase.Confirmed:
                 s = s with { Phase = CheckoutPhase.Preparing }; break;
             case "KitchenReady" when Phase == CheckoutPhase.Preparing:
-                s = s with { Phase = CheckoutPhase.Ready }; break;
+                s = s with { Phase = CheckoutPhase.Ready }; commands.Add("OrderReady"); break;
             case "HandedOver" when Phase == CheckoutPhase.Ready:
                 s = s with { Phase = Fulfillment == "delivery" ? CheckoutPhase.OutForDelivery : CheckoutPhase.Completed };
                 commands.Add(Fulfillment == "delivery" ? "OrderOutForDelivery" : "OrderCompleted"); break;

@@ -86,7 +86,7 @@ public sealed class KitchenStore(MessageStore messages, int defaultCapacity = 10
         if (old is not null && old.Lines.GetArrayLength() > 0
             && !LineKeys(old.Lines).SequenceEqual(LineKeys(p.GetProperty("lines"))))
             throw new InvalidDataException("Kitchen recipe/quantity snapshot mismatch.");
-        if (m.Type is "OrderCompleted" or "OrderCancelled" or "OrderOutForDelivery") return;
+        if (m.Type is "OrderCompleted" or "OrderCancelled" or "OrderOutForDelivery" or "OrderReady") return;
         if (m.Type == "OrderConfirmed")
         {
             if (old is null) throw new InvalidOperationException("Kitchen acceptance has not been projected.");

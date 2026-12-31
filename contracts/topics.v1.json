@@ -70,7 +70,8 @@
     "OrderConfirmed",
     "OrderCompleted",
     "OrderCancelled",
-    "OrderOutForDelivery"
+    "OrderOutForDelivery",
+    "OrderReady"
   ],
   "codCommandTypes": [
     "RegisterCodPayment.v1",
@@ -126,5 +127,10 @@
     "PromotionExpired"
   ],
   "promotionCommandPayloadSchema": "events/promotion-command.v1.schema.json",
-  "promotionEventPayloadSchema": "events/promotion-result.v1.schema.json"
+  "promotionEventPayloadSchema": "events/promotion-result.v1.schema.json",
+  "notificationEventTypes": [
+    "NotificationDelivered.v1",
+    "NotificationSubmitted.v1"
+  ],
+  "notificationEventPayloadSchema": "events/notification-result.v1.schema.json"
 }
