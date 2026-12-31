@@ -8,7 +8,7 @@ using PizzaERP.Ordering.Domain;
 
 namespace PizzaERP.Ordering.Infrastructure;
 
-public sealed record CheckoutRequest(Guid QuoteId, Guid StoreId, string Fulfillment, string PaymentMethod, DeliveryDetails? Delivery = null);
+public sealed record CheckoutRequest(Guid QuoteId, Guid StoreId, string Fulfillment, string PaymentMethod, DeliveryDetails? Delivery = null, Guid? CustomerId = null);
 public sealed class CheckoutFault(int status, string code) : Exception(code)
 {
     public int Status { get; } = status;
@@ -21,7 +21,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         "KitchenStarted", "KitchenReady", "HandedOver", "PaymentCaptured", "PaymentCapturedLate",
         "PaymentFailed", "PaymentUnknown", "RefundCompleted", "PaymentCodRegistered", "PaymentCodRejected",
         "PaymentCodCancelled", "PaymentCodCancelRejected", "PaymentCodCollected", "PaymentCodRefunded",
-        "KitchenExpired", "KitchenStartRejected", "KitchenCancelRejected"];
+        "KitchenExpired", "KitchenStartRejected", "KitchenCancelRejected", "PaymentRefunded.v1"];
 
     public static void RequireDatabase(string connection, string expected)
     {
@@ -121,7 +121,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         var admission = await StoreProjection.CheckAdmissionAsync(c, tx, tenant, input.StoreId, now, TimeSpan.FromSeconds(60), input.Fulfillment, token);
         if (!admission.Allowed) throw new CheckoutFault(409, admission.Reason!);
         var state = new CheckoutProcess(Guid.NewGuid(), tenant, actor, input.StoreId, quote,
-            now.AddMinutes(10), Guid.NewGuid(), input.PaymentMethod == "cod") { Fulfillment = input.Fulfillment, Delivery = input.Fulfillment == "delivery" ? input.Delivery : null };
+            now.AddMinutes(10), Guid.NewGuid(), input.PaymentMethod == "cod") { Fulfillment = input.Fulfillment, Delivery = input.Fulfillment == "delivery" ? input.Delivery : null, CustomerId = input.CustomerId };
         await using (var cmd = Command(c, tx, "INSERT Ordering.Checkouts VALUES(@t,@id,@a,@k,@f,@d,@v,1,@json)",
             ("@t", tenant), ("@id", state.Id), ("@a", actor), ("@k", key), ("@f", hash),
             ("@d", state.Deadline), ("@v", state.Version), ("@json", Json(state)))) await cmd.ExecuteNonQueryAsync(token);
@@ -178,6 +178,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     public async Task HandleAsync(SqlConnection c, SqlTransaction tx, IntegrationMessage message, CancellationToken token)
     {
         if (message.Type == "InventoryReceived.v1") return; // Known stock event, not an order response.
+        if (message.Type == "PaymentRefunded.v1") return; // Post-sale partial refund, not a checkout Saga acknowledgement.
         if (!Facts.Contains(message.Type)) throw new InvalidDataException("Unsupported checkout fact.");
         var state = await Load(c, tx, message.TenantId, message.AggregateId, token);
         if (message.Type.StartsWith("Payment", StringComparison.Ordinal) || message.Type == "RefundCompleted")
@@ -261,7 +262,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         var message = IntegrationMessage.Create(kind, s.TenantId, s.Id, s.Version,
             new { commandId, orderId = s.Id, storeId = s.StoreId, attemptId = s.AttemptId,
                 actorId = s.ActorId, amount = s.Quote.Total, currency = s.Quote.Currency, expiresAt = s.Deadline,
-                cashOnDelivery = s.CashOnDelivery, fulfillment = s.Fulfillment,
+                cashOnDelivery = s.CashOnDelivery, fulfillment = s.Fulfillment, customerId = s.CustomerId,
                 lines = s.Quote.Lines.Select(l => new { l.ProductId, l.VariantId, l.Name, l.RecipeVersion, l.Quantity }), sagaVersion = s.Version },
             s.Id, source?.MessageId);
         var owner = kind.Contains("Inventory", StringComparison.Ordinal) ? "inventory"
@@ -291,7 +292,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     private static void Validate(CheckoutRequest input, string key, bool validateDelivery = true)
     {
         ValidateKey(key);
-        if (input.QuoteId == Guid.Empty || input.StoreId == Guid.Empty
+        if (input.QuoteId == Guid.Empty || input.StoreId == Guid.Empty || input.CustomerId == Guid.Empty
             || input.Fulfillment is not ("delivery" or "carryout" or "dinein") || input.PaymentMethod is not ("vnpay" or "cod"))
             throw new CheckoutFault(400, "invalid_checkout_input");
         if (validateDelivery && input.Fulfillment != "delivery" && input.Delivery is not null)
@@ -307,7 +308,9 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     private static string Json<T>(T input) => JsonSerializer.Serialize(input, IntegrationMessage.Json);
     private static string Hash<T>(T input) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json(input))));
     // Preserve hashes for requests created before the optional delivery contact field was added.
-    private static string Hash(CheckoutRequest input) => input.Delivery is null
+    private static string Hash(CheckoutRequest input) => input.CustomerId is not null
+        ? Hash(new { input.QuoteId, input.StoreId, input.Fulfillment, input.PaymentMethod, input.Delivery, input.CustomerId })
+        : input.Delivery is null
         ? Hash(new { input.QuoteId, input.StoreId, input.Fulfillment, input.PaymentMethod })
         : Hash(new { input.QuoteId, input.StoreId, input.Fulfillment, input.PaymentMethod, input.Delivery });
     private static async Task<DateTimeOffset> Now(SqlConnection c, SqlTransaction tx, CancellationToken token)

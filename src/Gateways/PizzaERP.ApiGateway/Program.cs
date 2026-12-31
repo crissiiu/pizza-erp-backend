@@ -18,7 +18,7 @@ public partial class Program
             o.Authority = builder.Configuration["Authentication:Authority"];
             o.MapInboundClaims = false;
             o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
-            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen"];
+            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen", "pizza-customer"];
             o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(15);
         });
         builder.Services.AddAuthorization(o =>
@@ -44,7 +44,7 @@ public partial class Program
         });
         builder.Services.AddAuthorization(o =>
         {
-            foreach (var service in new[] { "ordering", "payment", "kitchen" })
+            foreach (var service in new[] { "ordering", "payment", "kitchen", "customer" })
             {
                 var scope = service;
                 o.AddPolicy(scope, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
@@ -75,6 +75,17 @@ public partial class Program
                 ["ReverseProxy:Routes:payment-ipn:Transforms:0:RequestHeaderOriginalHost"] = "true"
             });
         }
+        if (builder.Configuration.GetValue<bool>("Gateway:CustomerExtracted"))
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:customer:ClusterId"] = "customer",
+                ["ReverseProxy:Routes:customer:Order"] = "-20",
+                ["ReverseProxy:Routes:customer:Match:Path"] = "/api/customers/{**rest}",
+                ["ReverseProxy:Routes:customer:AuthorizationPolicy"] = "customer",
+                ["ReverseProxy:Routes:customer:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                ["ReverseProxy:Clusters:customer:HttpRequest:ActivityTimeout"] = "00:00:05",
+                ["ReverseProxy:Clusters:customer:Destinations:primary:Address"] = builder.Configuration["Gateway:CustomerAddress"] ?? "http://localhost:5398/"
+            });
         if (builder.Configuration.GetValue<bool>("Gateway:StoreExtracted"))
         {
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>

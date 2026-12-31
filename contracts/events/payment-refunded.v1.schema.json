@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/payment-refunded.v1.schema.json",
+  "title": "Individual confirmed online refund effect; no provider implementation implied",
+  "type": "object",
+  "required": ["attemptId", "refundId", "amount", "orderAmount", "currency"],
+  "properties": {
+    "attemptId": {"type": "string", "format": "uuid"},
+    "refundId": {"type": "string", "format": "uuid"},
+    "amount": {"type": "integer", "minimum": 1},
+    "orderAmount": {"type": "integer", "minimum": 1},
+    "currency": {"const": "VND"}
+  },
+  "description": "Each refundId represents one increment, including the remaining amount of a final refund. The consumer verifies sum <= original order total. COD currently supports full cash-return recording only."
+}
