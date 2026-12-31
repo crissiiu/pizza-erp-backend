@@ -133,6 +133,7 @@ public sealed class CodPaymentStore(MessageStore messages) : IMessageHandler
         // Online orders share the Ordering topic; they never create a COD receivable.
         if (old is null)
         {
+            if (message.Type == "OrderCancelled") return; // An early rejection may never request COD registration.
             if (p.TryGetProperty("cashOnDelivery", out var cod) && cod.GetBoolean()) throw new InvalidOperationException("COD registration not yet projected.");
             return;
         }

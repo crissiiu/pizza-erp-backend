@@ -63,6 +63,7 @@ app.MapGet("/health/ready", async (CancellationToken token) =>
     catch { return Results.StatusCode(503); }
 });
 var api = app.MapGroup("/api/ordering/orders").RequireAuthorization("ordering");
+api.MapGet("/capabilities", () => Results.Ok(new { codEnabled = app.Configuration.GetValue("Ordering:CodEnabled", true), promotionEnabled = app.Configuration.GetValue<bool>("Ordering:PromotionEnabled"), onlinePaymentsEnabled = app.Configuration.GetValue<bool>("Ordering:OnlinePaymentsEnabled") }));
 api.MapPost("/abandon", async (HttpContext http, CheckoutStore store, CancellationToken token) =>
 {
     if (http.Request.Headers["Idempotency-Key"].Count != 1) throw new CheckoutFault(400, "idempotency_key_required");
@@ -105,6 +106,7 @@ api.MapPost("/", async (CheckoutRequest input, HttpContext http, CheckoutStore s
         throw new CheckoutFault(409, "cod_not_qualified");
     if (input.PaymentMethod == "vnpay" && !app.Configuration.GetValue<bool>("Ordering:OnlinePaymentsEnabled"))
         throw new CheckoutFault(409, "online_payment_deferred");
+    if (input.Promotion is not null && !app.Configuration.GetValue<bool>("Ordering:PromotionEnabled")) throw new CheckoutFault(409, "promotion_disabled");
     if (input.CustomerId is { } customerId)
     {
         var customerUri = new Uri(app.Configuration["Ordering:CustomerBaseUrl"] ?? throw new CheckoutFault(503, "customer_service_unconfigured"));
@@ -139,6 +141,6 @@ app.Run();
 static Guid Tenant(HttpContext h) => Guid.Parse(h.User.FindFirstValue("tenant")!);
 static Guid Actor(HttpContext h) => Guid.Parse(h.User.FindFirstValue("sub")!);
 static HashSet<int> Stores(HttpContext h) => h.User.FindAll("store").Select(c => int.TryParse(c.Value, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
-static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, s.Quote.Total, s.Quote.Currency, s.CashOnDelivery, s.Fulfillment, s.Delivery, s.CustomerId };
+static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, total = s.PayableTotal, grossTotal = s.Quote.Total, discount = s.PromotionDiscount, s.Quote.Currency, s.CashOnDelivery, s.Fulfillment, s.Delivery, s.CustomerId, s.Promotion, s.PromotionExpiresAt };
 public sealed record DeliveryConfirmation(long ExpectedVersion);
 public partial class Program;

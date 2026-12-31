@@ -61,7 +61,10 @@
     "RefundPayment.v1",
     "ReconcilePayment.v1",
     "RegisterCodPayment.v1",
-    "CancelCodPayment.v1"
+    "CancelCodPayment.v1",
+    "ReservePromotion.v1",
+    "ConfirmPromotion.v1",
+    "ReleasePromotion.v1"
   ],
   "orderingEventTypes": [
     "OrderConfirmed",
@@ -107,5 +110,21 @@
   "paymentRefundEventTypes": [
     "PaymentRefunded.v1"
   ],
-  "paymentRefundPayloadSchema": "events/payment-refunded.v1.schema.json"
+  "paymentRefundPayloadSchema": "events/payment-refunded.v1.schema.json",
+  "promotionCommandTypes": [
+    "ReservePromotion.v1",
+    "ConfirmPromotion.v1",
+    "ReleasePromotion.v1"
+  ],
+  "promotionEventTypes": [
+    "PromotionReserved",
+    "PromotionRejected",
+    "PromotionConfirmed",
+    "PromotionConfirmRejected",
+    "PromotionReleased",
+    "PromotionReleaseRejected",
+    "PromotionExpired"
+  ],
+  "promotionCommandPayloadSchema": "events/promotion-command.v1.schema.json",
+  "promotionEventPayloadSchema": "events/promotion-result.v1.schema.json"
 }

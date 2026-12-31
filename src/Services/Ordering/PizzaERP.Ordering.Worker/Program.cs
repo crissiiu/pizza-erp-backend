@@ -28,11 +28,12 @@ builder.Services.AddSingleton<IProducer<string, string>>(_ =>
 builder.Services.AddHostedService<OutboxDispatcher>();
 builder.Services.AddSingleton<IHostedService>(sp => Consumer(sp, "stores", StoreProjection.Topic, StoreProjection.Types,
     new StoreProjection(TimeProvider.System)));
-foreach (var owner in new[] { "inventory", "payment", "kitchen" })
+foreach (var owner in new[] { "inventory", "payment", "kitchen", "promotion" })
 {
     var source = owner;
     var types = CheckoutStore.Facts.Where(t => source == "inventory" ? t.StartsWith("Inventory", StringComparison.Ordinal)
         : source == "payment" ? t.StartsWith("Payment", StringComparison.Ordinal) || t == "RefundCompleted"
+        : source == "promotion" ? t.StartsWith("Promotion", StringComparison.Ordinal)
         : t.StartsWith("Kitchen", StringComparison.Ordinal) || t == "HandedOver").ToArray();
     builder.Services.AddSingleton<IHostedService>(sp => Consumer(sp, source, $"pizza.{source}.events.v1", types,
         sp.GetRequiredService<CheckoutStore>()));
