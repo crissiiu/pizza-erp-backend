@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/notification-result.v1.schema.json",
+  "title": "Notification delivery reference; Submitted means provider accepted, not mailbox delivery",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "deliveryId",
+    "orderId",
+    "actorId",
+    "channel",
+    "kind",
+    "templateVersion"
+  ],
+  "properties": {
+    "deliveryId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "actorId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "channel": {
+      "enum": [
+        "InApp",
+        "Email"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "OrderConfirmed",
+        "OrderReady",
+        "OrderOutForDelivery",
+        "OrderCompleted",
+        "OrderCancelled"
+      ]
+    },
+    "templateVersion": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

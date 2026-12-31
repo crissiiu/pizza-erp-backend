@@ -17,7 +17,7 @@ public sealed class CodFault(int status, string code) : Exception(code) { public
 public sealed class CodPaymentStore(MessageStore messages) : IMessageHandler
 {
     public static readonly string[] Commands = ["RegisterCodPayment.v1", "CancelCodPayment.v1"];
-    public static readonly string[] OrderFacts = ["OrderConfirmed", "OrderCompleted", "OrderCancelled", "OrderOutForDelivery"];
+    public static readonly string[] OrderFacts = ["OrderConfirmed", "OrderCompleted", "OrderCancelled", "OrderOutForDelivery", "OrderReady"];
     public static readonly string[] StoreFacts = ["StoreUpdated.v1", "StoreOpened.v1", "StoreClosed.v1"];
 
     public static void RequireDatabase(string connection, string expected)
@@ -129,7 +129,7 @@ public sealed class CodPaymentStore(MessageStore messages) : IMessageHandler
             await seen.ExecuteNonQueryAsync(token); return;
         }
         if (!OrderFacts.Contains(message.Type)) throw new InvalidDataException("Unsupported COD fact.");
-        if (message.Type == "OrderOutForDelivery") return;
+        if (message.Type is "OrderOutForDelivery" or "OrderReady") return;
         // Online orders share the Ordering topic; they never create a COD receivable.
         if (old is null)
         {

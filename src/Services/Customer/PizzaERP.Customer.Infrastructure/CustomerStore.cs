@@ -11,7 +11,7 @@ namespace PizzaERP.Customer.Infrastructure;
 
 public sealed class CustomerStore(MessageStore messages, CustomerSettings settings) : IMessageHandler
 {
-    public static readonly string[] OrderFacts = ["OrderConfirmed", "OrderCompleted", "OrderCancelled", "OrderOutForDelivery"];
+    public static readonly string[] OrderFacts = ["OrderConfirmed", "OrderCompleted", "OrderCancelled", "OrderOutForDelivery", "OrderReady"];
     public static readonly string[] PaymentFacts = ["PaymentCodRegistered", "PaymentCodRejected", "PaymentCodCancelled", "PaymentCodCancelRejected", "PaymentCodCollected", "PaymentCodRefunded", "PaymentCaptured", "PaymentCapturedLate", "PaymentFailed", "PaymentUnknown", "RefundCompleted", "PaymentRefunded.v1"];
     public static void RequireDatabase(string connection, string expected)
     {
