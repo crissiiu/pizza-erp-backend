@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "pizzaerp.store.domain": {
+        "type": "Project"
+      }
+    }
+  }
+}
