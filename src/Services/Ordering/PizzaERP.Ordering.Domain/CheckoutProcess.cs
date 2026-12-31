@@ -22,7 +22,8 @@ public sealed record CheckoutQuote(Guid Id, Guid TenantId, Guid ActorId, DateTim
 }
 
 public enum CheckoutPhase { Reserving, AcceptingKitchen, AwaitingPayment, Committing, Confirmed,
-    Preparing, Ready, Completed, Compensating, RefundPending, Cancelled, ManualReview }
+    Preparing, Ready, Completed, Compensating, RefundPending, Cancelled, ManualReview, OutForDelivery }
+public sealed record DeliveryDetails(string RecipientName, string Phone, string Address);
 public enum ResourceState { Unknown, Held, Committed, Released, Rejected }
 
 // This record is the durable state, not a request DTO. Only trusted application code may restore it.
@@ -41,6 +42,8 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
     public bool CodRequested { get; init; }
     public bool CodRegistered { get; init; }
     public bool CodCancelled { get; init; }
+    public string? Fulfillment { get; init; }
+    public DeliveryDetails? Delivery { get; init; }
 
     public (CheckoutProcess State, string[] Commands) Apply(string fact, DateTimeOffset now)
     {
@@ -98,6 +101,12 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
             case "KitchenRejected":
                 if (Kitchen != ResourceState.Unknown) return (this, []);
                 return Compensate(s with { Kitchen = ResourceState.Rejected }, commands);
+            case "KitchenExpired":
+            case "KitchenStartRejected":
+                if (Phase is CheckoutPhase.Preparing or CheckoutPhase.Ready or CheckoutPhase.Completed or CheckoutPhase.OutForDelivery) return (this, []);
+                return Compensate(s with { Kitchen = ResourceState.Released }, commands);
+            case "KitchenCancelRejected":
+                return (s with { Phase = CheckoutPhase.ManualReview, Version = Version + 1 }, []);
             case "InventoryCommitted":
                 if (Inventory == ResourceState.Committed) return (this, []);
                 s = s with { Inventory = ResourceState.Committed };
@@ -127,9 +136,12 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
             case "KitchenReady" when Phase == CheckoutPhase.Preparing:
                 s = s with { Phase = CheckoutPhase.Ready }; break;
             case "HandedOver" when Phase == CheckoutPhase.Ready:
+                s = s with { Phase = Fulfillment == "delivery" ? CheckoutPhase.OutForDelivery : CheckoutPhase.Completed };
+                commands.Add(Fulfillment == "delivery" ? "OrderOutForDelivery" : "OrderCompleted"); break;
+            case "DeliveryConfirmed" when Phase == CheckoutPhase.OutForDelivery:
                 s = s with { Phase = CheckoutPhase.Completed }; commands.Add("OrderCompleted"); break;
             case "Cancel":
-                if (Phase is CheckoutPhase.Confirmed or CheckoutPhase.Preparing or CheckoutPhase.Ready or CheckoutPhase.Completed)
+                if (Phase is CheckoutPhase.Confirmed or CheckoutPhase.Preparing or CheckoutPhase.Ready or CheckoutPhase.Completed or CheckoutPhase.OutForDelivery)
                     throw new InvalidOperationException("Confirmed orders require a separate waste/refund policy.");
                 if (terminal) return (this, []);
                 return Compensate(s, commands);
@@ -137,7 +149,7 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
                 && Phase is CheckoutPhase.Compensating or CheckoutPhase.RefundPending:
                 return (s with { Phase = CheckoutPhase.ManualReview, Version = Version + 1 }, []);
             case "Deadline" when expired && Phase is not (CheckoutPhase.Confirmed or CheckoutPhase.Preparing
-                or CheckoutPhase.Ready or CheckoutPhase.Completed) && !terminal:
+                or CheckoutPhase.Ready or CheckoutPhase.Completed or CheckoutPhase.OutForDelivery) && !terminal:
                 return Compensate(s, commands);
             default: return (this, []);
         }

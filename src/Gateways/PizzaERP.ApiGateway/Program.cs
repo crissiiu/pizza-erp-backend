@@ -18,7 +18,7 @@ public partial class Program
             o.Authority = builder.Configuration["Authentication:Authority"];
             o.MapInboundClaims = false;
             o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
-            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory"];
+            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen"];
             o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(15);
         });
         builder.Services.AddAuthorization(o =>
@@ -42,7 +42,39 @@ public partial class Program
                 _ => new FixedWindowRateLimiterOptions
                 { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
         });
+        builder.Services.AddAuthorization(o =>
+        {
+            foreach (var service in new[] { "ordering", "payment", "kitchen" })
+            {
+                var scope = service;
+                o.AddPolicy(scope, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+                    c.User.FindAll("scope").SelectMany(s => s.Value.Split(' ')).Contains(scope)
+                    && c.User.HasClaim("tenant_host", ((HttpContext)c.Resource!).Request.Host.Host.ToLowerInvariant().TrimEnd('.'))));
+            }
+        });
         var app = builder.Build();
+        if (builder.Configuration.GetValue<bool>("Gateway:CheckoutExtracted"))
+        {
+            foreach (var (service, port) in new[] { ("ordering", 5395), ("payment", 5396), ("kitchen", 5397) })
+                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    [$"ReverseProxy:Routes:{service}:ClusterId"] = service,
+                    [$"ReverseProxy:Routes:{service}:Order"] = "-20",
+                    [$"ReverseProxy:Routes:{service}:Match:Path"] = $"/api/{(service == "payment" ? "payments" : service)}/{{**rest}}",
+                    [$"ReverseProxy:Routes:{service}:AuthorizationPolicy"] = service,
+                    [$"ReverseProxy:Routes:{service}:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                    [$"ReverseProxy:Clusters:{service}:HttpRequest:ActivityTimeout"] = "00:00:05",
+                    [$"ReverseProxy:Clusters:{service}:Destinations:primary:Address"] = builder.Configuration[$"Gateway:{char.ToUpperInvariant(service[0]) + service[1..]}Address"] ?? $"http://localhost:{port}/"
+                });
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:payment-ipn:ClusterId"] = "payment",
+                ["ReverseProxy:Routes:payment-ipn:Order"] = "-30",
+                ["ReverseProxy:Routes:payment-ipn:Match:Path"] = "/api/payments/vnpay/ipn",
+                ["ReverseProxy:Routes:payment-ipn:Match:Methods:0"] = "GET",
+                ["ReverseProxy:Routes:payment-ipn:Transforms:0:RequestHeaderOriginalHost"] = "true"
+            });
+        }
         if (builder.Configuration.GetValue<bool>("Gateway:StoreExtracted"))
         {
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
