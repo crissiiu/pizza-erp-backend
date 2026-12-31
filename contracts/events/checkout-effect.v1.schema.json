@@ -107,6 +107,40 @@
         "null"
       ],
       "format": "uuid"
+    },
+    "grossAmount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "promotion": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "campaignId",
+        "code",
+        "version",
+        "discount"
+      ],
+      "properties": {
+        "campaignId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_-]{3,32}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "discount": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     }
   }
 }

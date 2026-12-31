@@ -22,8 +22,11 @@ public sealed record CheckoutQuote(Guid Id, Guid TenantId, Guid ActorId, DateTim
 }
 
 public enum CheckoutPhase { Reserving, AcceptingKitchen, AwaitingPayment, Committing, Confirmed,
-    Preparing, Ready, Completed, Compensating, RefundPending, Cancelled, ManualReview, OutForDelivery }
+    Preparing, Ready, Completed, Compensating, RefundPending, Cancelled, ManualReview, OutForDelivery,
+    ReservingPromotion, ConfirmingPromotion }
 public sealed record DeliveryDetails(string RecipientName, string Phone, string Address);
+// Consumer-owned consent fields. Promotion computes and verifies the actual discount.
+public sealed record CheckoutPromotion(Guid CampaignId, string Code, int Version, decimal Discount);
 public enum ResourceState { Unknown, Held, Committed, Released, Rejected }
 
 // This record is the durable state, not a request DTO. Only trusted application code may restore it.
@@ -45,6 +48,12 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
     public string? Fulfillment { get; init; }
     public DeliveryDetails? Delivery { get; init; }
     public Guid? CustomerId { get; init; }
+    public CheckoutPromotion? Promotion { get; init; }
+    public ResourceState PromotionState { get; init; }
+    public decimal PromotionDiscount { get; init; }
+    public DateTimeOffset? PromotionExpiresAt { get; init; }
+    public bool InventoryRequested { get; init; } = true; // Missing in older persisted checkouts.
+    public decimal PayableTotal => Quote.Total - PromotionDiscount;
 
     public (CheckoutProcess State, string[] Commands) Apply(string fact, DateTimeOffset now)
     {
@@ -52,11 +61,35 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
         var commands = new List<string>();
         var terminal = Phase is CheckoutPhase.Cancelled or CheckoutPhase.Compensating
             or CheckoutPhase.RefundPending or CheckoutPhase.ManualReview;
-        var expired = now >= Deadline;
+        var expired = now >= Deadline || PromotionState == ResourceState.Held && PromotionExpiresAt is { } promotionExpiry && now >= promotionExpiry;
 
         // Record external effects even after cancellation/deadline. Never drop money already collected.
         switch (fact)
         {
+            case "PromotionReserved" when Promotion is not null:
+                if (PromotionState != ResourceState.Unknown) return (this, []);
+                if (Promotion.Discount <= 0 || Promotion.Discount >= Quote.Total || Promotion.Discount != decimal.Truncate(Promotion.Discount))
+                    throw new InvalidOperationException("Invalid promotion consent.");
+                s = s with { PromotionState = ResourceState.Held, PromotionDiscount = Promotion.Discount };
+                if (terminal || expired || PromotionExpiresAt is { } holdUntil && now >= holdUntil) return Compensate(s, commands);
+                if (Phase != CheckoutPhase.ReservingPromotion) throw new InvalidOperationException("Unexpected promotion reservation.");
+                s = s with { Phase = CheckoutPhase.Reserving, InventoryRequested = true }; commands.Add("ReserveInventory.v1"); break;
+            case "PromotionRejected" when Promotion is not null:
+                if (PromotionState != ResourceState.Unknown) return (this, []);
+                return Compensate(s with { PromotionState = ResourceState.Rejected }, commands);
+            case "PromotionConfirmed" when Promotion is not null:
+                if (PromotionState == ResourceState.Committed) return (this, []);
+                s = s with { PromotionState = ResourceState.Committed };
+                if (terminal || expired || Phase != CheckoutPhase.ConfirmingPromotion || Inventory != ResourceState.Committed)
+                    return Compensate(s with { Phase = CheckoutPhase.ManualReview }, commands);
+                s = s with { Phase = CheckoutPhase.Confirmed }; commands.Add("StartKitchenPreparation.v1"); commands.Add("OrderConfirmed"); break;
+            case "PromotionReleased" when Promotion is not null:
+            case "PromotionExpired" when Promotion is not null:
+            case "PromotionConfirmRejected" when Promotion is not null:
+                if (PromotionState is ResourceState.Committed or ResourceState.Released or ResourceState.Rejected || Phase is CheckoutPhase.Preparing or CheckoutPhase.Ready or CheckoutPhase.Completed or CheckoutPhase.OutForDelivery) return (this, []);
+                return Compensate(s with { PromotionState = ResourceState.Released }, commands);
+            case "PromotionReleaseRejected" when Promotion is not null:
+                return (s with { Phase = CheckoutPhase.ManualReview, Version = Version + 1 }, []);
             case "PaymentCaptured":
             case "PaymentCapturedLate":
                 if (CashOnDelivery || Paid) return (this, []);
@@ -113,9 +146,10 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
                 s = s with { Inventory = ResourceState.Committed };
                 if (terminal || expired || Phase != CheckoutPhase.Committing)
                     return Compensate(s with { Phase = CheckoutPhase.ManualReview }, commands);
-                s = s with { Phase = CheckoutPhase.Confirmed };
-                commands.Add("StartKitchenPreparation.v1");
-                commands.Add("OrderConfirmed");
+                if (Promotion is not null)
+                { s = s with { Phase = CheckoutPhase.ConfirmingPromotion }; commands.Add("ConfirmPromotion.v1"); }
+                else
+                { s = s with { Phase = CheckoutPhase.Confirmed }; commands.Add("StartKitchenPreparation.v1"); commands.Add("OrderConfirmed"); }
                 break;
             case "InventoryExpired":
             case "InventoryReleased":
@@ -142,7 +176,7 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
             case "DeliveryConfirmed" when Phase == CheckoutPhase.OutForDelivery:
                 s = s with { Phase = CheckoutPhase.Completed }; commands.Add("OrderCompleted"); break;
             case "Cancel":
-                if (Phase is CheckoutPhase.Confirmed or CheckoutPhase.Preparing or CheckoutPhase.Ready or CheckoutPhase.Completed or CheckoutPhase.OutForDelivery)
+                if (Phase is CheckoutPhase.Confirmed or CheckoutPhase.Preparing or CheckoutPhase.Ready or CheckoutPhase.Completed or CheckoutPhase.OutForDelivery or CheckoutPhase.ConfirmingPromotion)
                     throw new InvalidOperationException("Confirmed orders require a separate waste/refund policy.");
                 if (terminal) return (this, []);
                 return Compensate(s, commands);
@@ -164,14 +198,16 @@ public sealed record CheckoutProcess(Guid Id, Guid TenantId, Guid ActorId, Guid 
         if (s.Paid && !s.Refunded) commands.Add("RefundPayment.v1");
         if (s.PaymentRequested && !s.PaymentResolved) commands.Add("ReconcilePayment.v1");
         if (s.CodRequested && !s.CodCancelled) commands.Add("CancelCodPayment.v1");
-        var unresolved = s.Inventory == ResourceState.Unknown
+        if (s.Promotion is not null && s.PromotionState is ResourceState.Unknown or ResourceState.Held) commands.Add("ReleasePromotion.v1");
+        var unresolved = s.InventoryRequested && s.Inventory == ResourceState.Unknown
             || (s.Inventory is ResourceState.Held or ResourceState.Committed)
             || (s.Kitchen is ResourceState.Held)
             || (s.KitchenRequested && s.Kitchen == ResourceState.Unknown)
             || (s.PaymentRequested && !s.PaymentResolved);
         unresolved |= s.CodRequested && !s.CodCancelled;
+        unresolved |= s.Promotion is not null && s.PromotionState is ResourceState.Unknown or ResourceState.Held;
         var phase = s.Paid && !s.Refunded ? CheckoutPhase.RefundPending
-            : s.Inventory == ResourceState.Committed || (s.PaymentRequested && !s.PaymentResolved) ? CheckoutPhase.ManualReview
+            : s.Inventory == ResourceState.Committed || s.PromotionState == ResourceState.Committed || (s.PaymentRequested && !s.PaymentResolved) ? CheckoutPhase.ManualReview
             : unresolved ? CheckoutPhase.Compensating : CheckoutPhase.Cancelled;
         if (phase == CheckoutPhase.Cancelled && Phase != CheckoutPhase.Cancelled) commands.Add("OrderCancelled");
         return (s with { Phase = phase, Version = Version + 1 }, commands.ToArray());

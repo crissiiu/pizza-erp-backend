@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/promotion-result.v1.schema.json",
+  "title": "Promotion-owned reservation outcome",
+  "type": "object",
+  "required": ["storeId", "actorId", "customerId", "promotion", "grossAmount", "currency", "expiresAt"],
+  "properties": {
+    "storeId": {"type": "string", "format": "uuid"},
+    "actorId": {"type": "string", "format": "uuid"},
+    "customerId": {"type": "string", "format": "uuid"},
+    "promotion": {"type": "object", "required": ["campaignId", "code", "version", "discount"], "properties": {
+      "campaignId": {"type": "string", "format": "uuid"},
+      "code": {"type": "string", "pattern": "^[A-Z0-9_-]{3,32}$"},
+      "version": {"type": "integer", "minimum": 1},
+      "discount": {"type": "integer", "minimum": 1}
+    }},
+    "grossAmount": {"type": "integer", "minimum": 2},
+    "currency": {"const": "VND"},
+    "expiresAt": {"type": "string", "format": "date-time"},
+    "reason": {"type": ["string", "null"]}
+  }
+}

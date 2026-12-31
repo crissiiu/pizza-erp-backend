@@ -8,7 +8,7 @@ using PizzaERP.Ordering.Domain;
 
 namespace PizzaERP.Ordering.Infrastructure;
 
-public sealed record CheckoutRequest(Guid QuoteId, Guid StoreId, string Fulfillment, string PaymentMethod, DeliveryDetails? Delivery = null, Guid? CustomerId = null);
+public sealed record CheckoutRequest(Guid QuoteId, Guid StoreId, string Fulfillment, string PaymentMethod, DeliveryDetails? Delivery = null, Guid? CustomerId = null, CheckoutPromotion? Promotion = null);
 public sealed class CheckoutFault(int status, string code) : Exception(code)
 {
     public int Status { get; } = status;
@@ -21,7 +21,8 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         "KitchenStarted", "KitchenReady", "HandedOver", "PaymentCaptured", "PaymentCapturedLate",
         "PaymentFailed", "PaymentUnknown", "RefundCompleted", "PaymentCodRegistered", "PaymentCodRejected",
         "PaymentCodCancelled", "PaymentCodCancelRejected", "PaymentCodCollected", "PaymentCodRefunded",
-        "KitchenExpired", "KitchenStartRejected", "KitchenCancelRejected", "PaymentRefunded.v1"];
+        "KitchenExpired", "KitchenStartRejected", "KitchenCancelRejected", "PaymentRefunded.v1",
+        "PromotionReserved", "PromotionRejected", "PromotionConfirmed", "PromotionConfirmRejected", "PromotionReleased", "PromotionReleaseRejected", "PromotionExpired"];
 
     public static void RequireDatabase(string connection, string expected)
     {
@@ -110,6 +111,7 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         var now = await Now(c, tx, token);
         quote.Validate(tenant, actor, now);
         if (quote.Id != input.QuoteId) throw new CheckoutFault(409, "quote_mismatch");
+        if (input.Promotion is { } promotion && promotion.Discount >= quote.Total) throw new CheckoutFault(400, "invalid_promotion_consent");
         // StoreNumber comes from signed claims, GUID mapping from the local Store projection.
         await using (var cmd = Command(c, tx, "SELECT Snapshot FROM Ordering.StoreProjection WITH(UPDLOCK,HOLDLOCK) WHERE TenantId=@t AND StoreId=@s",
             ("@t", tenant), ("@s", input.StoreId)))
@@ -121,11 +123,12 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         var admission = await StoreProjection.CheckAdmissionAsync(c, tx, tenant, input.StoreId, now, TimeSpan.FromSeconds(60), input.Fulfillment, token);
         if (!admission.Allowed) throw new CheckoutFault(409, admission.Reason!);
         var state = new CheckoutProcess(Guid.NewGuid(), tenant, actor, input.StoreId, quote,
-            now.AddMinutes(10), Guid.NewGuid(), input.PaymentMethod == "cod") { Fulfillment = input.Fulfillment, Delivery = input.Fulfillment == "delivery" ? input.Delivery : null, CustomerId = input.CustomerId };
+            now.AddMinutes(10), Guid.NewGuid(), input.PaymentMethod == "cod") { Fulfillment = input.Fulfillment, Delivery = input.Fulfillment == "delivery" ? input.Delivery : null, CustomerId = input.CustomerId,
+                Promotion = input.Promotion, InventoryRequested = input.Promotion is null, Phase = input.Promotion is null ? CheckoutPhase.Reserving : CheckoutPhase.ReservingPromotion };
         await using (var cmd = Command(c, tx, "INSERT Ordering.Checkouts VALUES(@t,@id,@a,@k,@f,@d,@v,1,@json)",
             ("@t", tenant), ("@id", state.Id), ("@a", actor), ("@k", key), ("@f", hash),
             ("@d", state.Deadline), ("@v", state.Version), ("@json", Json(state)))) await cmd.ExecuteNonQueryAsync(token);
-        await Enqueue(c, tx, state, "ReserveInventory.v1", null, token);
+        await Enqueue(c, tx, state, input.Promotion is null ? "ReserveInventory.v1" : "ReservePromotion.v1", null, token);
         await tx.CommitAsync(token);
         return state;
     }
@@ -181,10 +184,30 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         if (message.Type == "PaymentRefunded.v1") return; // Post-sale partial refund, not a checkout Saga acknowledgement.
         if (!Facts.Contains(message.Type)) throw new InvalidDataException("Unsupported checkout fact.");
         var state = await Load(c, tx, message.TenantId, message.AggregateId, token);
-        if (message.Type.StartsWith("Payment", StringComparison.Ordinal) || message.Type == "RefundCompleted")
+        if (message.Type.StartsWith("Promotion", StringComparison.Ordinal))
+        {
+            var p = message.Payload; var reported = p.GetProperty("promotion").Deserialize<CheckoutPromotion>(IntegrationMessage.Json);
+            if (state.Promotion is null || reported != state.Promotion || p.GetProperty("grossAmount").GetDecimal() != state.Quote.Total
+                || p.GetProperty("storeId").GetGuid() != state.StoreId || p.GetProperty("customerId").GetGuid() != state.CustomerId
+                || p.GetProperty("actorId").GetGuid() != state.ActorId || p.GetProperty("currency").GetString() != "VND") throw new InvalidDataException("Promotion snapshot mismatch.");
+            var kind = message.Type switch
+            { "PromotionReserved" or "PromotionRejected" => "ReservePromotion.v1", "PromotionConfirmed" or "PromotionConfirmRejected" => "ConfirmPromotion.v1", "PromotionReleased" or "PromotionReleaseRejected" => "ReleasePromotion.v1", _ => null };
+            if (kind is not null)
+            {
+                await using var check = Command(c, tx, "SELECT MessageId FROM Ordering.CheckoutEffects WHERE TenantId=@t AND OrderId=@o AND Kind=@kind", ("@t", state.TenantId), ("@o", state.Id), ("@kind", kind));
+                if (await check.ExecuteScalarAsync(token) is not Guid expected || message.CausationId != expected) throw new InvalidDataException("Unrequested promotion effect.");
+            }
+            if (message.Type == "PromotionReserved")
+            {
+                var expiry = p.GetProperty("expiresAt").GetDateTimeOffset();
+                if (expiry > state.Deadline || state.PromotionExpiresAt is { } saved && saved != expiry) throw new InvalidDataException("Promotion expiry mismatch.");
+                state = state with { PromotionExpiresAt = expiry };
+            }
+        }
+        else if (message.Type.StartsWith("Payment", StringComparison.Ordinal) || message.Type == "RefundCompleted")
         {
             var p = message.Payload;
-            if (p.GetProperty("attemptId").GetGuid() != state.AttemptId || p.GetProperty("amount").GetDecimal() != state.Quote.Total
+            if (p.GetProperty("attemptId").GetGuid() != state.AttemptId || p.GetProperty("amount").GetDecimal() != state.PayableTotal
                 || p.GetProperty("currency").GetString() != state.Quote.Currency)
                 throw new InvalidDataException("Payment snapshot mismatch.");
             await using var check = Command(c, tx, "SELECT MessageId FROM Ordering.CheckoutEffects WHERE TenantId=@t AND OrderId=@id AND Kind=@kind",
@@ -242,10 +265,11 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     {
         if (next == old) return;
         var compensating = next.Phase is CheckoutPhase.Compensating or CheckoutPhase.RefundPending;
-        var active = compensating || next.Phase is CheckoutPhase.Reserving or CheckoutPhase.AcceptingKitchen or CheckoutPhase.AwaitingPayment or CheckoutPhase.Committing;
+        var active = compensating || next.Phase is CheckoutPhase.Reserving or CheckoutPhase.AcceptingKitchen or CheckoutPhase.AwaitingPayment or CheckoutPhase.Committing or CheckoutPhase.ReservingPromotion or CheckoutPhase.ConfirmingPromotion;
+        var due = next.PromotionState == ResourceState.Held && next.PromotionExpiresAt is { } expiry && expiry < next.Deadline ? expiry : next.Deadline;
         await using var update = Command(c, tx, "UPDATE Ordering.Checkouts SET Document=@j,Version=@v,Active=@active,Deadline=@due WHERE TenantId=@t AND Id=@id AND Version=@old",
             ("@j", Json(next)), ("@v", next.Version), ("@active", active), ("@t", next.TenantId), ("@id", next.Id), ("@old", old.Version),
-            ("@due", compensating ? next.Deadline.AddMinutes(5) : next.Deadline));
+            ("@due", compensating ? next.Deadline.AddMinutes(5) : due));
         if (await update.ExecuteNonQueryAsync(token) != 1) throw new InvalidOperationException("Checkout version conflict.");
         await using (var audit = Command(c, tx, "INSERT Ordering.CheckoutTransitions(TenantId,OrderId,Version,FromPhase,ToPhase,FactMessageId) VALUES(@t,@id,@v,@old,@new,@fact)",
             ("@t", next.TenantId), ("@id", next.Id), ("@v", next.Version), ("@old", old.Phase.ToString()),
@@ -261,11 +285,12 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         var commandId = Guid.NewGuid();
         var message = IntegrationMessage.Create(kind, s.TenantId, s.Id, s.Version,
             new { commandId, orderId = s.Id, storeId = s.StoreId, attemptId = s.AttemptId,
-                actorId = s.ActorId, amount = s.Quote.Total, currency = s.Quote.Currency, expiresAt = s.Deadline,
+                actorId = s.ActorId, amount = s.PayableTotal, currency = s.Quote.Currency, expiresAt = s.Deadline,
                 cashOnDelivery = s.CashOnDelivery, fulfillment = s.Fulfillment, customerId = s.CustomerId,
+                promotion = s.Promotion, grossAmount = s.Quote.Total,
                 lines = s.Quote.Lines.Select(l => new { l.ProductId, l.VariantId, l.Name, l.RecipeVersion, l.Quantity }), sagaVersion = s.Version },
             s.Id, source?.MessageId);
-        var owner = kind.Contains("Inventory", StringComparison.Ordinal) ? "inventory"
+        var owner = kind.Contains("Promotion", StringComparison.Ordinal) ? "promotion" : kind.Contains("Inventory", StringComparison.Ordinal) ? "inventory"
             : kind.Contains("Kitchen", StringComparison.Ordinal) ? "kitchen"
             : kind.Contains("Payment", StringComparison.Ordinal) ? "payment" : "ordering";
         await MessageStore.EnqueueAsync(c, tx, $"pizza.{owner}.{(owner == "ordering" ? "events" : "commands")}.v1", message, token);
@@ -295,6 +320,10 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
         if (input.QuoteId == Guid.Empty || input.StoreId == Guid.Empty || input.CustomerId == Guid.Empty
             || input.Fulfillment is not ("delivery" or "carryout" or "dinein") || input.PaymentMethod is not ("vnpay" or "cod"))
             throw new CheckoutFault(400, "invalid_checkout_input");
+        if (input.Promotion is { } promotion && (input.CustomerId is null || promotion.CampaignId == Guid.Empty || promotion.Version < 1
+            || string.IsNullOrWhiteSpace(promotion.Code) || promotion.Code.Length is < 3 or > 32 || promotion.Code != promotion.Code.Trim().ToUpperInvariant()
+            || promotion.Code.Any(c => !(c is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_'))
+            || promotion.Discount <= 0 || promotion.Discount != decimal.Truncate(promotion.Discount))) throw new CheckoutFault(400, "invalid_promotion_consent");
         if (validateDelivery && input.Fulfillment != "delivery" && input.Delivery is not null)
             throw new CheckoutFault(400, "unexpected_delivery_contact");
         if (validateDelivery && input.Fulfillment == "delivery" && (input.Delivery is not { } d || string.IsNullOrWhiteSpace(d.RecipientName)
@@ -308,7 +337,9 @@ public sealed class CheckoutStore(MessageStore messages) : IMessageHandler
     private static string Json<T>(T input) => JsonSerializer.Serialize(input, IntegrationMessage.Json);
     private static string Hash<T>(T input) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Json(input))));
     // Preserve hashes for requests created before the optional delivery contact field was added.
-    private static string Hash(CheckoutRequest input) => input.CustomerId is not null
+    private static string Hash(CheckoutRequest input) => input.Promotion is not null
+        ? Hash(new { input.QuoteId, input.StoreId, input.Fulfillment, input.PaymentMethod, input.Delivery, input.CustomerId, input.Promotion })
+        : input.CustomerId is not null
         ? Hash(new { input.QuoteId, input.StoreId, input.Fulfillment, input.PaymentMethod, input.Delivery, input.CustomerId })
         : input.Delivery is null
         ? Hash(new { input.QuoteId, input.StoreId, input.Fulfillment, input.PaymentMethod })

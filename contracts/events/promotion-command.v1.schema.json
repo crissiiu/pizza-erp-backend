@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pizzaerp.local/contracts/promotion-command.v1.schema.json",
+  "title": "Ordering-owned voucher command and explicit consent",
+  "allOf": [{"$ref": "checkout-effect.v1.schema.json"}],
+  "required": ["promotion", "grossAmount", "customerId"],
+  "properties": {
+    "promotion": {"type": "object"},
+    "customerId": {"type": "string", "format": "uuid"}
+  }
+}

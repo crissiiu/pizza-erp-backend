@@ -18,7 +18,7 @@ public partial class Program
             o.Authority = builder.Configuration["Authentication:Authority"];
             o.MapInboundClaims = false;
             o.RequireHttpsMetadata = !(builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
-            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen", "pizza-customer"];
+            o.TokenValidationParameters.ValidAudiences = ["pizza-identity", "pizza-catalog", "pizza-store", "pizza-inventory", "pizza-ordering", "pizza-payment", "pizza-kitchen", "pizza-customer", "pizza-promotion"];
             o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(15);
         });
         builder.Services.AddAuthorization(o =>
@@ -44,7 +44,7 @@ public partial class Program
         });
         builder.Services.AddAuthorization(o =>
         {
-            foreach (var service in new[] { "ordering", "payment", "kitchen", "customer" })
+            foreach (var service in new[] { "ordering", "payment", "kitchen", "customer", "promotion" })
             {
                 var scope = service;
                 o.AddPolicy(scope, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
@@ -85,6 +85,17 @@ public partial class Program
                 ["ReverseProxy:Routes:customer:Transforms:0:RequestHeaderOriginalHost"] = "true",
                 ["ReverseProxy:Clusters:customer:HttpRequest:ActivityTimeout"] = "00:00:05",
                 ["ReverseProxy:Clusters:customer:Destinations:primary:Address"] = builder.Configuration["Gateway:CustomerAddress"] ?? "http://localhost:5398/"
+            });
+        if (builder.Configuration.GetValue<bool>("Gateway:PromotionExtracted"))
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:promotion:ClusterId"] = "promotion",
+                ["ReverseProxy:Routes:promotion:Order"] = "-20",
+                ["ReverseProxy:Routes:promotion:Match:Path"] = "/api/promotions/{**rest}",
+                ["ReverseProxy:Routes:promotion:AuthorizationPolicy"] = "promotion",
+                ["ReverseProxy:Routes:promotion:Transforms:0:RequestHeaderOriginalHost"] = "true",
+                ["ReverseProxy:Clusters:promotion:HttpRequest:ActivityTimeout"] = "00:00:05",
+                ["ReverseProxy:Clusters:promotion:Destinations:primary:Address"] = builder.Configuration["Gateway:PromotionAddress"] ?? "http://localhost:5399/"
             });
         if (builder.Configuration.GetValue<bool>("Gateway:StoreExtracted"))
         {
