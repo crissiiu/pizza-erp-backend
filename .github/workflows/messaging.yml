@@ -1,79 +1,50 @@
-name: messaging-task07
+name: source-only-build
 on:
   push:
-    paths: [src/**, tests/**, tools/**, contracts/**, deploy/messaging/**, global.json, PizzaERP.slnx, .github/workflows/messaging.yml]
+    branches: [dev, 'feat/**']
   pull_request:
-    paths: [src/**, tests/**, tools/**, contracts/**, deploy/messaging/**, global.json, PizzaERP.slnx, .github/workflows/messaging.yml]
+    branches: [dev]
 permissions:
   contents: read
+concurrency:
+  group: source-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    services:
-      sql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          ACCEPT_EULA: Y
-          MSSQL_SA_PASSWORD: Pizza_CI_Only!123456
-        ports: [1433:1433]
-        options: >-
-          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Pizza_CI_Only!123456' -C -Q 'SELECT 1' -b"
-          --health-interval=10s --health-timeout=5s --health-retries=30
-      kafka:
-        image: apache/kafka:4.1.1
-        env:
-          KAFKA_NODE_ID: 1
-          KAFKA_PROCESS_ROLES: broker,controller
-          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
-          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-          KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-          KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
-        ports: [9092:9092]
-        options: >-
-          --health-cmd="/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"
-          --health-interval=10s --health-timeout=10s --health-retries=20
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
-      # Public test-only credential for this ephemeral CI SQL container, never a deployment secret.
-      PIZZA_TEST_SQL: Server=localhost,1433;User Id=sa;Password=Pizza_CI_Only!123456;TrustServerCertificate=true
-      PIZZA_TEST_KAFKA: localhost:9092
+      CI: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
-          python-version: '3.12'
-      - name: Message contract backward compatibility
+          global-json-file: global.json
+      - name: Build public source with locked dependencies
+        shell: pwsh
+        run: ./tools/Build-Source.ps1
+      - name: Audit public NuGet dependencies
+        shell: pwsh
+        run: |
+          dotnet list PizzaERP.slnx package --vulnerable --include-transitive --format json --no-restore | Out-File audit.json -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency audit failed to execute.' }
+          $audit = Get-Content audit.json -Raw | ConvertFrom-Json
+          if ($audit.problems) { throw 'Dependency audit has unresolved source problems.' }
+          foreach ($project in $audit.projects) {
+            foreach ($framework in $project.frameworks) {
+              if ($framework.topLevelPackages -or $framework.transitivePackages) { throw 'Vulnerable dependency found; review required.' }
+            }
+          }
+      - name: Check event compatibility against trusted dev history
         env:
           CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$CONTRACT_BASE"
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base="origin/${{ github.event.repository.default_branch }}"; fi
-          python tools/Test-MessageContracts.py --base-ref "$base" --self-test
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            10.0.x
-            8.0.x
-      - name: Build lab and enforce service boundaries
-        shell: pwsh
-        run: |
-          dotnet build tools/PizzaERP.Messaging.Lab -c Release
-          if ($LASTEXITCODE -ne 0) { throw 'Lab build failed' }
-          ./tools/Test-PizzaArchitecture.ps1
-      - name: Real SQL and Kafka messaging tests
-        run: dotnet test tests/PizzaERP.Messaging.Tests -c Release --logger trx
-      - name: Catalog API atomic Outbox and dispatcher tests
-        run: dotnet test tests/PizzaERP.Extraction.Tests -c Release --filter "FullyQualifiedName~CatalogCrudQuoteIsolationAndAtomicOutbox|FullyQualifiedName~CatalogDispatcherUsesTenantSessionAndPublishesOrderedStableEnvelopes" --logger trx
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: messaging-test-results
-          path: '**/TestResults/*.trx'
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base=origin/dev; fi
+          python3 tools/Test-MessageContracts.py --base-ref "$base"
+# Private suites and evidence run locally against pinned source/tests SHAs.
+# This workflow has no deployment authority and does not qualify a production release.

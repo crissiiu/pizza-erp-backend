@@ -30,26 +30,8 @@
     <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Domain/PizzaERP.Modules.Sales.Domain.csproj" />
     <Project Path="src/Modules/Sales/PizzaERP.Modules.Sales.Infrastructure/PizzaERP.Modules.Sales.Infrastructure.csproj" />
   </Folder>
-  <Folder Name="/src/tests/">
-    <Project Path="src/tests/PizzaERP.Application.Tests/PizzaERP.Application.Tests.csproj" />
-    <Project Path="src/tests/PizzaERP.Domain.Tests/PizzaERP.Domain.Tests.csproj" />
-  </Folder>
   <Folder Name="/src/Gateways/">
     <Project Path="src/Gateways/PizzaERP.ApiGateway/PizzaERP.ApiGateway.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/PizzaERP.Extraction.Tests/PizzaERP.Extraction.Tests.csproj" />
-    <Project Path="tests/PizzaERP.Gateway.Tests/PizzaERP.Gateway.Tests.csproj" />
-    <Project Path="tests/PizzaERP.Messaging.Tests/PizzaERP.Messaging.Tests.csproj" />
-    <Project Path="tests/PizzaERP.Ordering.UnitTests/PizzaERP.Ordering.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Inventory.UnitTests/PizzaERP.Inventory.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Store.UnitTests/PizzaERP.Store.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Payment.UnitTests/PizzaERP.Payment.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Kitchen.UnitTests/PizzaERP.Kitchen.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Customer.UnitTests/PizzaERP.Customer.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Promotion.UnitTests/PizzaERP.Promotion.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Notification.UnitTests/PizzaERP.Notification.UnitTests.csproj" />
-    <Project Path="tests/PizzaERP.Reporting.UnitTests/PizzaERP.Reporting.UnitTests.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Presentation/">
     <Project Path="src/Modules/Presentation/PizzaERP.Web.ApiService/PizzaERP.Web.ApiService.csproj" />
