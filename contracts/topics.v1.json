@@ -66,7 +66,8 @@
   "orderingEventTypes": [
     "OrderConfirmed",
     "OrderCompleted",
-    "OrderCancelled"
+    "OrderCancelled",
+    "OrderOutForDelivery"
   ],
   "codCommandTypes": [
     "RegisterCodPayment.v1",
@@ -81,5 +82,22 @@
     "PaymentCodRefunded"
   ],
   "codCommandPayloadSchema": "events/checkout-effect.v1.schema.json",
-  "codEventPayloadSchema": "events/cod-result.v1.schema.json"
+  "codEventPayloadSchema": "events/cod-result.v1.schema.json",
+  "kitchenCommandTypes": [
+    "RequestKitchenAcceptance.v1",
+    "StartKitchenPreparation.v1",
+    "CancelKitchenAcceptance.v1"
+  ],
+  "kitchenEventTypes": [
+    "KitchenAccepted",
+    "KitchenRejected",
+    "KitchenStarted",
+    "KitchenReady",
+    "HandedOver",
+    "KitchenCancelled",
+    "KitchenExpired",
+    "KitchenStartRejected",
+    "KitchenCancelRejected"
+  ],
+  "kitchenCommandPayloadSchema": "events/checkout-effect.v1.schema.json"
 }

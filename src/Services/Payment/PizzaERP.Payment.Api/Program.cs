@@ -10,7 +10,7 @@ builder.AddPizzaTelemetry("pizza-payment-api");
 builder.Services.AddProblemDetails();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>{
  o.Authority=builder.Configuration["Authentication:Authority"];
- o.Audience="pizza-payment";o.MapInboundClaims=false;o.RequireHttpsMetadata=true;
+ o.Audience="pizza-payment";o.MapInboundClaims=false;o.RequireHttpsMetadata=!(builder.Environment.IsDevelopment()&&builder.Configuration.GetValue<bool>("Authentication:AllowHttpDevelopment"));
 });
 builder.Services.AddAuthorization(o=>
 {

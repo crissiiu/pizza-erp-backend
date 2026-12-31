@@ -33,6 +33,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization(o => o.AddPolicy("ordering", p => p.RequireAuthenticatedUser()
     .RequireClaim("permission", "ordering.checkout").RequireAssertion(c => c.User.FindAll("scope").SelectMany(x => x.Value.Split(' ')).Contains("ordering"))));
+builder.Services.AddAuthorization(o => o.AddPolicy("ordering.delivery", p => p.RequireClaim("permission", "ordering.delivery")));
 var app = builder.Build();
 var connection = Connection(app.Configuration);
 CheckoutStore.RequireDatabase(connection, Expected(app.Configuration));
@@ -54,12 +55,26 @@ app.MapGet("/health/ready", async (CancellationToken token) =>
     try
     {
         await using var c = new SqlConnection(connection); await c.OpenAsync(token);
-        await using var cmd = new SqlCommand("SELECT TOP(0) Document FROM Ordering.Checkouts; SELECT TOP(0) MessageId FROM Ordering.CheckoutEffects; SELECT TOP(0) Snapshot FROM Ordering.StoreProjection; SELECT TOP(0) Envelope FROM Messaging.Outbox;", c);
+        await using var cmd = new SqlCommand("SELECT TOP(0) Document FROM Ordering.Checkouts; SELECT TOP(0) MessageId FROM Ordering.CheckoutEffects; SELECT TOP(0) IdempotencyKey FROM Ordering.AbandonedKeys; SELECT TOP(0) Snapshot FROM Ordering.StoreProjection; SELECT TOP(0) Envelope FROM Messaging.Outbox;", c);
         await cmd.ExecuteNonQueryAsync(token); return Results.Ok();
     }
     catch { return Results.StatusCode(503); }
 });
 var api = app.MapGroup("/api/ordering/orders").RequireAuthorization("ordering");
+api.MapPost("/abandon", async (HttpContext http, CheckoutStore store, CancellationToken token) =>
+{
+    if (http.Request.Headers["Idempotency-Key"].Count != 1) throw new CheckoutFault(400, "idempotency_key_required");
+    var previous = await store.AbandonAsync(Tenant(http), Actor(http), http.Request.Headers["Idempotency-Key"].ToString(), token);
+    if (previous is null) return Results.NoContent();
+    await store.DemandStoreAsync(Tenant(http), previous.StoreId, Stores(http), token, http.User.HasClaim("all_stores", "true"));
+    return Results.Ok(View(previous));
+});
+api.MapPost("/{id:guid}/delivered", async (Guid id, DeliveryConfirmation input, HttpContext http, CheckoutStore store, CancellationToken token) =>
+{
+    var current = await store.FindAsync(Tenant(http), Actor(http), id, token) ?? throw new CheckoutFault(404, "order_not_found");
+    await store.DemandStoreAsync(Tenant(http), current.StoreId, Stores(http), token, http.User.HasClaim("all_stores", "true"));
+    return Results.Ok(View(await store.DeliveredAsync(Tenant(http), Actor(http), id, input.ExpectedVersion, token)));
+}).RequireAuthorization("ordering.delivery");
 api.MapGet("/{id:guid}", async (Guid id, HttpContext http, CheckoutStore store, CancellationToken token) =>
 {
     var s = await store.FindAsync(Tenant(http), Actor(http), id, token);
@@ -111,5 +126,6 @@ app.Run();
 static Guid Tenant(HttpContext h) => Guid.Parse(h.User.FindFirstValue("tenant")!);
 static Guid Actor(HttpContext h) => Guid.Parse(h.User.FindFirstValue("sub")!);
 static HashSet<int> Stores(HttpContext h) => h.User.FindAll("store").Select(c => int.TryParse(c.Value, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
-static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, s.Quote.Total, s.Quote.Currency, s.CashOnDelivery };
+static object View(CheckoutProcess s) => new { s.Id, s.StoreId, state = s.Phase.ToString(), s.Version, s.Deadline, s.Quote.Total, s.Quote.Currency, s.CashOnDelivery, s.Fulfillment, s.Delivery };
+public sealed record DeliveryConfirmation(long ExpectedVersion);
 public partial class Program;
