@@ -12,3 +12,7 @@ ECC
 **/*.user
 **/*.suo
 node_modules
+docs
+tests
+**/docs
+**/tests

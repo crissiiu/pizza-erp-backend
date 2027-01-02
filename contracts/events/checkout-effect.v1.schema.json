@@ -3,25 +3,142 @@
   "$id": "https://pizzaerp.local/contracts/checkout-effect.v1.schema.json",
   "title": "Ordering checkout effect payload v1",
   "type": "object",
-  "required": ["commandId", "orderId", "storeId", "actorId", "attemptId", "amount", "currency", "expiresAt", "sagaVersion", "lines"],
+  "required": [
+    "commandId",
+    "orderId",
+    "storeId",
+    "actorId",
+    "attemptId",
+    "amount",
+    "currency",
+    "expiresAt",
+    "sagaVersion",
+    "lines"
+  ],
   "properties": {
-    "commandId": {"type": "string", "format": "uuid"},
-    "orderId": {"type": "string", "format": "uuid"},
-    "storeId": {"type": "string", "format": "uuid"},
-    "actorId": {"type": "string", "format": "uuid"},
-    "attemptId": {"type": "string", "format": "uuid"},
-    "amount": {"type": "number", "exclusiveMinimum": 0},
-    "currency": {"const": "VND"},
-    "expiresAt": {"type": "string", "format": "date-time"},
-    "sagaVersion": {"type": "integer", "minimum": 1},
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "storeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "actorId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "attemptId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "amount": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "currency": {
+      "const": "VND"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sagaVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
     "lines": {
-      "type": "array", "minItems": 1, "maxItems": 100,
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
       "items": {
-        "type": "object", "required": ["variantId", "recipeVersion", "quantity"],
+        "type": "object",
+        "required": [
+          "variantId",
+          "recipeVersion",
+          "quantity"
+        ],
         "properties": {
-          "variantId": {"type": "integer", "minimum": 1},
-          "recipeVersion": {"type": "string", "format": "uuid"},
-          "quantity": {"type": "integer", "minimum": 1, "maximum": 100}
+          "variantId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recipeVersion": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "name": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "cashOnDelivery": {
+      "type": "boolean"
+    },
+    "fulfillment": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "carryout",
+        "dinein",
+        "delivery",
+        null
+      ]
+    },
+    "customerId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "grossAmount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "promotion": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "campaignId",
+        "code",
+        "version",
+        "discount"
+      ],
+      "properties": {
+        "campaignId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_-]{3,32}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "discount": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     }

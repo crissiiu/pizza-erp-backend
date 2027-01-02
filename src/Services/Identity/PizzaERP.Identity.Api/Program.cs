@@ -60,7 +60,7 @@ builder.Services.AddOpenIddict()
             .SetUserInfoEndpointUris("/connect/userinfo").SetRevocationEndpointUris("/connect/revoke")
             .SetEndSessionEndpointUris("/connect/logout");
         o.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().RequireProofKeyForCodeExchange();
-        o.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "catalog", "identity", "store", "inventory");
+        o.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "catalog", "identity", "store", "inventory", "ordering", "payment", "kitchen", "customer", "promotion", "notification", "reporting");
         o.SetAccessTokenLifetime(TimeSpan.FromMinutes(5));
         o.SetRefreshTokenLifetime(TimeSpan.FromHours(8));
         o.DisableAccessTokenEncryption();

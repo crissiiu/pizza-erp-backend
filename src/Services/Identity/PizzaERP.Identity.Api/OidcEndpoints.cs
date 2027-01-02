@@ -145,6 +145,7 @@ public static class OidcEndpoints
         identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()));
         identity.AddClaim(new Claim(ClaimTypes.Name, user.Email!));
         identity.AddClaim(new Claim(Claims.Email, user.Email!));
+        identity.AddClaim(new Claim("email_verified", user.EmailConfirmed ? "true" : "false", ClaimValueTypes.Boolean));
         identity.AddClaim(new Claim("sid", session.Id.ToString()));
         identity.AddClaim(new Claim("mfa", session.MfaVerified ? "true" : "false"));
         if (session.TenantId is Guid tid)
@@ -173,6 +174,13 @@ public static class OidcEndpoints
         if (session.TenantId.HasValue && granted.Contains("catalog")) resources.Add("pizza-catalog");
         if (session.TenantId.HasValue && granted.Contains("store")) resources.Add("pizza-store");
         if (session.TenantId.HasValue && granted.Contains("inventory")) resources.Add("pizza-inventory");
+        if (session.TenantId.HasValue && granted.Contains("ordering")) resources.Add("pizza-ordering");
+        if (session.TenantId.HasValue && granted.Contains("payment")) resources.Add("pizza-payment");
+        if (session.TenantId.HasValue && granted.Contains("kitchen")) resources.Add("pizza-kitchen");
+        if (session.TenantId.HasValue && granted.Contains("customer")) resources.Add("pizza-customer");
+        if (session.TenantId.HasValue && granted.Contains("promotion")) resources.Add("pizza-promotion");
+        if (session.TenantId.HasValue && granted.Contains("notification")) resources.Add("pizza-notification");
+        if (session.TenantId.HasValue && granted.Contains("reporting")) resources.Add("pizza-reporting");
         principal.SetResources(resources);
         foreach (var claim in identity.Claims) claim.SetDestinations(Destinations.AccessToken);
         return Results.SignIn(principal, authenticationScheme: Scheme);

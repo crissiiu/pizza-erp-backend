@@ -59,11 +59,78 @@
     "ReleaseInventory.v1",
     "CancelKitchenAcceptance.v1",
     "RefundPayment.v1",
-    "ReconcilePayment.v1"
+    "ReconcilePayment.v1",
+    "RegisterCodPayment.v1",
+    "CancelCodPayment.v1",
+    "ReservePromotion.v1",
+    "ConfirmPromotion.v1",
+    "ReleasePromotion.v1"
   ],
   "orderingEventTypes": [
     "OrderConfirmed",
     "OrderCompleted",
-    "OrderCancelled"
-  ]
+    "OrderCancelled",
+    "OrderOutForDelivery",
+    "OrderReady"
+  ],
+  "codCommandTypes": [
+    "RegisterCodPayment.v1",
+    "CancelCodPayment.v1"
+  ],
+  "codEventTypes": [
+    "PaymentCodRegistered",
+    "PaymentCodRejected",
+    "PaymentCodCancelled",
+    "PaymentCodCancelRejected",
+    "PaymentCodCollected",
+    "PaymentCodRefunded"
+  ],
+  "codCommandPayloadSchema": "events/checkout-effect.v1.schema.json",
+  "codEventPayloadSchema": "events/cod-result.v1.schema.json",
+  "kitchenCommandTypes": [
+    "RequestKitchenAcceptance.v1",
+    "StartKitchenPreparation.v1",
+    "CancelKitchenAcceptance.v1"
+  ],
+  "kitchenEventTypes": [
+    "KitchenAccepted",
+    "KitchenRejected",
+    "KitchenStarted",
+    "KitchenReady",
+    "HandedOver",
+    "KitchenCancelled",
+    "KitchenExpired",
+    "KitchenStartRejected",
+    "KitchenCancelRejected"
+  ],
+  "kitchenCommandPayloadSchema": "events/checkout-effect.v1.schema.json",
+  "customerEventTypes": [
+    "LoyaltyChanged.v1"
+  ],
+  "customerEventPayloadSchema": "events/loyalty-changed.v1.schema.json",
+  "paymentRefundEventTypes": [
+    "PaymentRefunded.v1"
+  ],
+  "paymentRefundPayloadSchema": "events/payment-refunded.v1.schema.json",
+  "promotionCommandTypes": [
+    "ReservePromotion.v1",
+    "ConfirmPromotion.v1",
+    "ReleasePromotion.v1"
+  ],
+  "promotionEventTypes": [
+    "PromotionReserved",
+    "PromotionRejected",
+    "PromotionConfirmed",
+    "PromotionConfirmRejected",
+    "PromotionReleased",
+    "PromotionReleaseRejected",
+    "PromotionExpired"
+  ],
+  "promotionCommandPayloadSchema": "events/promotion-command.v1.schema.json",
+  "promotionEventPayloadSchema": "events/promotion-result.v1.schema.json",
+  "notificationEventTypes": [
+    "NotificationDelivered.v1",
+    "NotificationSubmitted.v1"
+  ],
+  "notificationEventPayloadSchema": "events/notification-result.v1.schema.json"
 }
